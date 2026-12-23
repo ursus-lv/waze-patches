@@ -123,6 +123,9 @@ gradle-app.setting
 # Ignore vscode config
 .vscode/
 
+# Build output of the Java extension for VS Code
+bin/
+
 # Dependency directories
 node_modules/
 
