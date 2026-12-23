@@ -1,6 +1,7 @@
 package app.template.extension.waze;
 
 import android.annotation.SuppressLint;
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.util.Log;
@@ -15,10 +16,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
 /**
- * Turns Waze's blue vehicle dropdown ("Car info") into an icon of the selected vehicle.
+ * Turns Waze's vehicle dropdown ("Car info") into an icon of the selected vehicle.
  *
- * Waze's own view is kept, so the colour, the arrow and the tap action stay the same. The icons are
- * the ones Waze shows on the route overview screen.
+ * Waze's own view is kept, so the arrow and the tap action stay the same. The icons are the ones Waze
+ * shows on the route overview screen. The background is that of the compass and the other buttons.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
  * The names below are for Waze 5.29.5.0.
@@ -41,6 +42,14 @@ public final class VehiclePill {
     private static final int TOP_MARGIN_DP = 8;
     private static final int ICON_ARROW_GAP_DP = 4;
 
+    private static final int SHADOW_DP = 3;
+    /** Space for the shadow, which is not drawn outside the view. */
+    private static final int SHADOW_SPACE_DP = 6;
+
+    /** ARGB, or 0 if not known. Then the dropdown keeps Waze's blue and white. */
+    private static int backgroundColor;
+    private static int arrowColor;
+
     private static Object pickerAction;
     private static Object vehicleFlow;
     private static Method vehicleFlowValue;
@@ -55,13 +64,17 @@ public final class VehiclePill {
             TextView label = findLabel(pill);
             if (label == null) throw new IllegalStateException("No label");
 
-            IconUpdater updater = new IconUpdater(label);
+            IconUpdater updater = new IconUpdater(pill, label);
             // Fails here, before anything is changed, if the icon can't be shown.
             updater.update();
 
             label.setText("");
             label.setCompoundDrawablePadding(dp(pill, ICON_ARROW_GAP_DP));
-            pill.setPadding(0, dp(pill, TOP_MARGIN_DP), 0, 0);
+            int space = dp(pill, SHADOW_SPACE_DP);
+            pill.setPadding(space, dp(pill, TOP_MARGIN_DP), space, space);
+            pill.setClipToPadding(false);
+            // The view with the background.
+            ((View) label.getParent()).setElevation(dp(pill, SHADOW_DP));
             pill.addOnAttachStateChangeListener(updater);
             if (pill.isAttachedToWindow()) updater.onViewAttachedToWindow(pill);
             pill.setTag(updater);
@@ -72,6 +85,27 @@ public final class VehiclePill {
             Log.e(TAG, "Could not show the vehicle icon", t);
             return false;
         }
+    }
+
+    /**
+     * Called by the patch with the colors of Waze's theme each time Waze draws the dropdown, which
+     * it also does when it switches between light and dark.
+     */
+    public static void setColors(Object colors) {
+        try {
+            // The background of the compass and the other buttons, and the text color.
+            int background = color(colors, "j");
+            int arrow = color(colors, "o");
+            backgroundColor = background;
+            arrowColor = arrow;
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not read the colors", t);
+        }
+    }
+
+    /** Compose keeps the ARGB value of a color in the upper half of a long. */
+    private static int color(Object colors, String name) throws Exception {
+        return (int) ((long) colors.getClass().getMethod(name).invoke(colors) >>> 32);
     }
 
     /** Called by the patch when Waze sets a text. Returns true if the view shows an icon instead. */
@@ -131,19 +165,23 @@ public final class VehiclePill {
     }
 
     /**
-     * Keeps the icon the same as the selected vehicle.
+     * Keeps the icon the same as the selected vehicle, and the colors the same as Waze's theme.
      *
      * The vehicle can also be changed on other screens. Waze keeps the current value in memory, so
      * comparing it before each frame costs almost nothing.
      */
     private static final class IconUpdater
             implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+        private final FrameLayout pill;
         private final TextView label;
         private String shownVehicle;
+        private int shownBackground;
+        private int shownArrow;
         private boolean failed;
         private ViewTreeObserver observer;
 
-        IconUpdater(TextView label) {
+        IconUpdater(FrameLayout pill, TextView label) {
+            this.pill = pill;
             this.label = label;
         }
 
@@ -177,9 +215,15 @@ public final class VehiclePill {
 
         void update() throws Exception {
             String vehicle = selectedVehicle();
-            if (vehicle.equals(shownVehicle)) return;
-            showIcon(label, vehicle);
-            shownVehicle = vehicle;
+            if (!vehicle.equals(shownVehicle)) {
+                showIcon(label, vehicle);
+                shownVehicle = vehicle;
+            }
+            if (backgroundColor != shownBackground || arrowColor != shownArrow) {
+                showColors(pill, label);
+                shownBackground = backgroundColor;
+                shownArrow = arrowColor;
+            }
         }
     }
 
@@ -200,6 +244,15 @@ public final class VehiclePill {
         Drawable arrow = label.getCompoundDrawables()[2];
         label.setCompoundDrawablesWithIntrinsicBounds(icon, null, arrow, null);
         label.setContentDescription(string(label, "VEHICLE_TYPE"));
+    }
+
+    private static void showColors(FrameLayout pill, TextView label) {
+        // Waze's other views with the same background must keep their color.
+        ((View) label.getParent()).getBackground().mutate();
+        pill.setBackgroundColor(backgroundColor);
+        // The arrow is white, which can't be seen on the light background.
+        Drawable arrow = label.getCompoundDrawables()[2];
+        if (arrow != null) arrow.mutate().setTintList(ColorStateList.valueOf(arrowColor));
     }
 
     private static String iconName(String vehicle) {

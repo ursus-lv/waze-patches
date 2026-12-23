@@ -2,12 +2,15 @@ package app.template.patches.waze
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction20t
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -15,10 +18,16 @@ import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstructio
 
 private const val EXTENSION_CLASS = "Lapp/template/extension/waze/MapViewToggle;"
 
-private const val BUTTON_PACK_CLASS = "Lcom/waze/main_screen/b/af;"
+private const val PRE_DRIVE_CLASS = "Lcom/waze/main_screen/t/al;"
+private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
 
 private const val STATE_HOLDER_CLASS =
     "Lcom/waze/main_screen/audio_sdk_button/presentation/AudioSdkButtonStateHolder;"
+
+/** The composable that draws the compass. */
+private const val DRAW_COMPASS_CLASS = "Lcom/waze/main_screen/b/d/f;"
+private const val DRAW_COMPASS = "$DRAW_COMPASS_CLASS->b(Lcom/waze/main_screen/c/a/f;" +
+    "Landroidx/compose/ui/Modifier;ZILandroidx/compose/runtime/Composer;I)V"
 
 /** The composable that draws any map button. */
 private const val DRAW_BUTTON = "Lcom/waze/ui/d/y;->f(Lcom/waze/ui/d/aa;" +
@@ -38,12 +47,31 @@ private val COMPATIBILITY_WAZE = Compatibility(
 )
 
 /**
- * Passes on the list of map buttons (music, sound, ...) each time Waze rebuilds it.
+ * Draws the compass.
  */
-private object ButtonListEmitFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/main_screen/b/z;",
-    name = "emit",
-    returnType = "Ljava/lang/Object;",
+private object CompassFingerprint : Fingerprint(
+    definingClass = DRAW_COMPASS_CLASS,
+    returnType = "V",
+    strings = listOf("com.waze.main_screen.compass.presentation.Compass (Compass.kt:48)"),
+)
+
+/**
+ * Draws the column of buttons that holds the compass in portrait, when no route is active.
+ */
+private object PreDrivePortraitFingerprint : Fingerprint(
+    definingClass = PRE_DRIVE_CLASS,
+    returnType = "V",
+    strings = listOf("com.waze.main_screen.pre_drive.PortraitPreDrive (PreDriveScreen.kt:621)"),
+)
+
+/**
+ * Draws the screen with the compass in portrait, during a drive.
+ */
+private object MidDrivePortraitFingerprint : Fingerprint(
+    definingClass = MID_DRIVE_CLASS,
+    strings = listOf(
+        "com.waze.main_screen.mid_drive.PortraitMidDrive.<anonymous> (MidDriveScreen.kt:255)"
+    ),
 )
 
 /**
@@ -60,7 +88,7 @@ private object AudioButtonFingerprint : Fingerprint(
 @Suppress("unused")
 val mapViewTogglePatch = patch(
     name = "2D/3D map button",
-    description = "Adds a button next to the music and sound buttons that switches the map between 2D and 3D.",
+    description = "Adds a button under the compass that switches the map between 2D and 3D.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
@@ -68,26 +96,48 @@ val mapViewTogglePatch = patch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        ButtonListEmitFingerprint.method.apply {
-            val instructions = implementation!!.instructions.toList()
+        // Waze skips the compass if it is turned off. The button must stay, so instead Waze always
+        // goes on to the compass, and the compass itself draws nothing if it is off.
+        CompassFingerprint.method.addInstructions(
+            0,
+            """
+                if-nez p0, :original
+                return-void
+                :original
+                nop
+            """
+        )
 
-            val buildListIndex = instructions.indexOfFirst {
-                it.opcode == Opcode.INVOKE_STATIC &&
-                    (it as ReferenceInstruction).reference.toString().startsWith("$BUTTON_PACK_CLASS->j(")
-            }
-            val result = instructions.getOrNull(buildListIndex + 1)
-            if (buildListIndex < 0 || result?.opcode != Opcode.MOVE_RESULT_OBJECT) {
-                throw PatchException("Could not find where Waze builds its map button list")
-            }
-            val register = (result as OneRegisterInstruction).registerA
+        mapOf(
+            PreDrivePortraitFingerprint to "drawInColumn",
+            MidDrivePortraitFingerprint to "drawBelow",
+            PreDriveOverMapFingerprint to "drawBelowInLandscape",
+            MidDriveOverMapFingerprint to "drawBelowInLandscape",
+        ).forEach { (fingerprint, draw) ->
+            fingerprint.method.apply {
+                val instructions = implementation!!.instructions.toList()
+                val compassIndex = instructions.indexOfFirst {
+                    (it as? ReferenceInstruction)?.reference?.toString() == DRAW_COMPASS
+                }
+                if (compassIndex < 0) throw PatchException("Could not find where Waze draws the compass")
+                val call = instructions[compassIndex] as RegisterRangeInstruction
+                val first = call.startRegister
+                val last = first + call.registerCount - 1
 
-            addInstructions(
-                buildListIndex + 2,
-                """
-                    invoke-static { v$register }, $EXTENSION_CLASS->addButton(Ljava/util/List;)Ljava/util/List;
-                    move-result-object v$register
-                """
-            )
+                val checkIndex = instructions.take(compassIndex).indexOfLast {
+                    it.opcode == Opcode.IF_NEZ && (it as OneRegisterInstruction).registerA == first
+                }
+                if (checkIndex < 0) throw PatchException("Could not find where Waze skips the compass")
+
+                addInstructions(
+                    compassIndex + 1,
+                    """
+                        invoke-static/range { v$first .. v$last }, $EXTENSION_CLASS->$draw(Ljava/lang/Object;Ljava/lang/Object;ZILjava/lang/Object;I)V
+                    """
+                )
+                val target = (instructions[checkIndex] as BuilderOffsetInstruction).target
+                replaceInstruction(checkIndex, BuilderInstruction20t(Opcode.GOTO_16, target))
+            }
         }
 
         // Waze's long press action asks to hide the audio player. The added button must not do that.

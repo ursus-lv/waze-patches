@@ -7,6 +7,7 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -22,8 +23,13 @@ private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
 private const val PILL_VIEW_CLASS = "Lcom/waze/main_screen/g/c;"
 
 /** The composable that draws the dropdown. */
-private const val PILL_COMPOSABLE = "Lcom/waze/main_screen/ab/a/p;->" +
+private const val PILL_COMPOSABLE_CLASS = "Lcom/waze/main_screen/ab/a/p;"
+private const val PILL_COMPOSABLE = "$PILL_COMPOSABLE_CLASS->" +
     "g(Lg/h/a/a;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)V"
+
+/** Returns the colors of Waze's current theme, light or dark. */
+private const val GET_COLORS = "Lcom/waze/uid/r;->" +
+    "d(Landroidx/compose/runtime/Composer;)Lcom/waze/ui/q/a/e/a/a;"
 
 private const val ALIGNMENT = "Landroidx/compose/ui/Alignment;"
 private const val ALIGNMENT_COMPANION = "Landroidx/compose/ui/Alignment\$Companion;"
@@ -73,6 +79,17 @@ internal object MidDriveOverMapFingerprint : Fingerprint(
 )
 
 /**
+ * Draws the dropdown, on both screens.
+ */
+internal object PillComposableFingerprint : Fingerprint(
+    definingClass = PILL_COMPOSABLE_CLASS,
+    returnType = "V",
+    strings = listOf(
+        "com.waze.main_screen.vehicle_type_pill.presentation.VehicleTypePill (VehicleTypePill.kt:16)"
+    ),
+)
+
+/**
  * Sets the text of the dropdown.
  */
 internal object PillSetTextFingerprint : Fingerprint(
@@ -99,8 +116,8 @@ private fun Method.references() = implementation!!.instructions.map {
 @Suppress("unused")
 val vehiclePillPatch = patch(
     name = "Vehicle icon dropdown",
-    description = "Always shows the blue vehicle dropdown at the top center of the map, also during " +
-        "a drive, with an icon of the selected vehicle instead of text.",
+    description = "Always shows the vehicle dropdown at the top center of the map, also during a " +
+        "drive, with an icon of the selected vehicle and the background of the other map buttons.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
@@ -123,6 +140,32 @@ val vehiclePillPatch = patch(
                     return-void
                     :original
                     nop
+                """
+            )
+        }
+
+        // Give the dropdown the colors of the other map buttons.
+        PillComposableFingerprint.method.apply {
+            val references = references()
+            val instructions = implementation!!.instructions.toList()
+            val startIndex = references.indexOfFirst {
+                it.startsWith("Landroidx/compose/runtime/Composer;->startRestartGroup(")
+            }
+            // The first instruction after the check if anything has to be drawn. The one after it
+            // sets a register, so that register is free here.
+            val drawIndex = references.indexOfFirst { it.startsWith("Lcom/waze/ui/q/a/d/c;->") }
+            val next = instructions.getOrNull(drawIndex + 1)
+            if (startIndex < 0 || drawIndex < startIndex || next?.opcode != Opcode.CONST_4) {
+                throw PatchException("Could not find where Waze draws the vehicle dropdown")
+            }
+            val composer = (instructions[startIndex + 1] as OneRegisterInstruction).registerA
+            val free = (next as OneRegisterInstruction).registerA
+            addInstructions(
+                drawIndex + 1,
+                """
+                    invoke-static { v$composer }, $GET_COLORS
+                    move-result-object v$free
+                    invoke-static { v$free }, $EXTENSION_CLASS->setColors(Ljava/lang/Object;)V
                 """
             )
         }
