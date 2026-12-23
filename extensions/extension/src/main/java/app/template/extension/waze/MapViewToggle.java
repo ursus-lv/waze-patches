@@ -22,7 +22,7 @@ import java.util.List;
  * our own holder is drawn by Waze itself, in the same style.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names below are for Waze 5.28.5.0.
+ * The names below are for Waze 5.29.5.0.
  */
 @SuppressWarnings("unused")
 public final class MapViewToggle {
@@ -36,6 +36,10 @@ public final class MapViewToggle {
     private static final String STATE_FLOW_KT = "kotlinx.coroutines.b.cg";
     /** MutableStateFlow, where e(Object) sets the value. */
     private static final String MUTABLE_STATE_FLOW = "kotlinx.coroutines.b.bk";
+    /** ConfigManager, where c() returns the instance, e(key) reads a text and t(key, text) sets it. */
+    private static final String CONFIG_MANAGER = "com.waze.ConfigManager";
+    /** Kotlin's Function0. */
+    private static final String FUNCTION = "g.h.a.a";
 
     // Values that Waze's own settings screen writes. The default is "AUTO".
     private static final String VIEW_2D = "2D";
@@ -44,6 +48,7 @@ public final class MapViewToggle {
     private static Object item;
     private static Object stateFlow;
     private static String shownLabel;
+    private static Object noAction;
 
     private MapViewToggle() {
     }
@@ -65,6 +70,48 @@ public final class MapViewToggle {
         } catch (Throwable t) {
             Log.e(TAG, "Could not add the 2D/3D button", t);
             return buttons;
+        }
+    }
+
+    /**
+     * Called by the patch with the long press action of each button that has an
+     * AudioSdkButtonStateHolder. Waze's action asks to hide the audio player, which would hide the
+     * music button, so a long press on the 2D/3D button does nothing.
+     */
+    public static Object longPressAction(Object holder, Object action) {
+        try {
+            if (!Proxy.isProxyClass(holder.getClass())
+                    || !(Proxy.getInvocationHandler(holder) instanceof Holder)) {
+                return action;
+            }
+            synchronized (MapViewToggle.class) {
+                // Always the same object, so Compose does not see a change each time it draws.
+                if (noAction == null) {
+                    Class<?> function = Class.forName(FUNCTION);
+                    noAction = Proxy.newProxyInstance(
+                            function.getClassLoader(), new Class<?>[]{function}, new NoAction());
+                }
+                return noAction;
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not replace the long press action", t);
+            return action;
+        }
+    }
+
+    private static final class NoAction implements InvocationHandler {
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) {
+            switch (method.getName()) {
+                case "equals":
+                    return proxy == args[0];
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "toString":
+                    return "MapViewToggle.NoAction";
+                default:
+                    return null;
+            }
         }
     }
 
@@ -109,7 +156,7 @@ public final class MapViewToggle {
             String next = VIEW_2D.equals(readView()) ? VIEW_3D : VIEW_2D;
             Object manager = configManager();
             Object key = perspectiveKey();
-            manager.getClass().getMethod("setConfigValueString", key.getClass(), String.class)
+            manager.getClass().getMethod("t", key.getClass(), String.class)
                     .invoke(manager, key, next);
             synchronized (MapViewToggle.class) {
                 showLabel(labelFor(next));
@@ -122,12 +169,12 @@ public final class MapViewToggle {
     private static String readView() throws Exception {
         Object manager = configManager();
         Object key = perspectiveKey();
-        return (String) manager.getClass().getMethod("getConfigValueString", key.getClass())
+        return (String) manager.getClass().getMethod("e", key.getClass())
                 .invoke(manager, key);
     }
 
     private static Object configManager() throws Exception {
-        return Class.forName("com.waze.ConfigManager").getMethod("getInstance").invoke(null);
+        return Class.forName(CONFIG_MANAGER).getMethod("c").invoke(null);
     }
 
     private static Object perspectiveKey() throws Exception {
