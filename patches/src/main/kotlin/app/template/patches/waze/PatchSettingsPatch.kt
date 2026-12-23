@@ -33,8 +33,8 @@ internal object MainSettingsPageFingerprint : Fingerprint(
 @Suppress("unused")
 val patchSettingsPatch = patch(
     name = "Patch settings",
-    description = "Adds a \"Patch settings\" page to the settings of Waze, with a switch to turn " +
-        "the vehicle icon dropdown on or off. Also applies \"Vehicle icon dropdown\".",
+    description = "Adds a \"Patch settings\" page to the settings of Waze, with switches for " +
+        "the vehicle icon dropdown and the raw GPS location. Also applies \"Vehicle icon dropdown\".",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)

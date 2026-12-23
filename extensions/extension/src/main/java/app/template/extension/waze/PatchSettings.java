@@ -32,6 +32,7 @@ public final class PatchSettings {
 
     private static final String PREFERENCES = "morphe_patch_settings";
     private static final String VEHICLE_DROPDOWN = "vehicle_icon_dropdown";
+    private static final String RAW_GPS = "raw_gps";
     private static final String THEME_PACKS = "morphe_theme_packs";
 
     /** Name of the resource package, which stays the same if the app's package name is changed. */
@@ -59,6 +60,15 @@ public final class PatchSettings {
     private static final String TEXT = "com.waze.ui.aa.n";
     /** d(String) makes a text. */
     private static final String TEXTS = "com.waze.ui.ab.b";
+
+    private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
+    /** A value of Waze's configuration. b() returns it. */
+    private static final String CONFIG_VALUE = "com.waze.config.f";
+    /** b(String, callback) runs a hidden search command. */
+    private static final String SEARCH = "com.waze.search.SearchNativeManager";
+    private static final String CALLBACK = "g.h.a.l";
+    /** Turns the raw GPS location on or off, and saves the choice in Waze's configuration. */
+    private static final String RAW_GPS_COMMAND = "##@rawgps";
 
     /** The value that Waze was started with. */
     private static Boolean vehicleDropdownActive;
@@ -122,7 +132,20 @@ public final class PatchSettings {
                                 + "icon. When off, Waze shows its own dropdown. A change needs a "
                                 + "restart of Waze."), false);
 
-        List<Object> settings = new ArrayList<>(Arrays.asList(vehicleDropdown, description));
+        Object rawGps = Class.forName(SWITCH)
+                .getConstructor(String.class, String.class, String.class, handler)
+                .newInstance(RAW_GPS, "Raw GPS location", null,
+                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
+                                new RawGpsHandler()));
+        Object rawGpsDescription = Class.forName(DESCRIPTION)
+                .getConstructor(String.class, text, boolean.class)
+                .newInstance(RAW_GPS + "_description", text(
+                        "Also shows on the map where the GPS places you, before Waze moves you onto "
+                                + "the road. Same as typing " + RAW_GPS_COMMAND + " in the search."),
+                        false);
+
+        List<Object> settings = new ArrayList<>(Arrays.asList(
+                vehicleDropdown, description, rawGps, rawGpsDescription));
         if (hasThemePacks()) {
             settings.add(Class.forName(ACTIVITY_ROW)
                     .getConstructor(String.class, String.class, text, Class.forName(ICON), Class.class)
@@ -184,6 +207,92 @@ public final class PatchSettings {
                     return null;
             }
         }
+    }
+
+    private static final class RawGpsHandler implements InvocationHandler {
+        /** The value that Waze has not confirmed yet, or null. Only used on the main thread. */
+        private Boolean requested;
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
+            switch (method.getName()) {
+                case "Q":
+                    return requested != null ? requested : isRawGpsShown();
+                case "S":
+                    return true;
+                case "R":
+                    set((Boolean) args[1]);
+                    return null;
+                case "equals":
+                    return proxy == args[0];
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "toString":
+                    return "RawGpsHandler";
+                default:
+                    return null;
+            }
+        }
+
+        private void set(boolean shown) throws Exception {
+            boolean isRunning = requested != null;
+            if (shown == (isRunning ? requested : isRawGpsShown())) return;
+            requested = shown;
+            if (!isRunning) runCommand(true);
+        }
+
+        /**
+         * The command is used instead of a change to the configuration, because Waze's map only
+         * reads that when Waze starts.
+         */
+        private void runCommand(boolean canRetry) throws Exception {
+            try {
+                runSearchCommand(RAW_GPS_COMMAND, () -> {
+                    try {
+                        // The switch was used again in the meantime, or the configuration was
+                        // changed without the map. The command then has to run a second time.
+                        if (canRetry && isRawGpsShown() != requested) {
+                            runCommand(false);
+                            return;
+                        }
+                    } catch (Throwable t) {
+                        Log.e(TAG, "Could not check the raw GPS location", t);
+                    }
+                    requested = null;
+                });
+            } catch (Exception e) {
+                requested = null;
+                throw e;
+            }
+        }
+    }
+
+    private static boolean isRawGpsShown() throws Exception {
+        Object value = Class.forName(CONFIG_VALUES).getField("CONFIG_VALUE_GPS_SHOW_RAW_GPS").get(null);
+        return (Boolean) Class.forName(CONFIG_VALUE).getMethod("b").invoke(value);
+    }
+
+    /** Waze calls back on the main thread. */
+    private static void runSearchCommand(String command, Runnable whenDone) throws Exception {
+        Class<?> callback = Class.forName(CALLBACK);
+        Class<?> search = Class.forName(SEARCH);
+        search.getMethod("b", String.class, callback).invoke(WazeTypes.injected(SEARCH), command,
+                Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
+                        (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "invoke":
+                                    whenDone.run();
+                                    return WazeTypes.unit();
+                                case "equals":
+                                    return proxy == args[0];
+                                case "hashCode":
+                                    return System.identityHashCode(proxy);
+                                case "toString":
+                                    return "SearchCommandCallback";
+                                default:
+                                    return null;
+                            }
+                        }));
     }
 
     private static void setVehicleDropdown(View view, boolean enabled) throws Exception {

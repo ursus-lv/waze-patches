@@ -195,7 +195,7 @@ final class WazeTypes {
         return keys;
     }
 
-    private static Object injected(String type) throws Exception {
+    static Object injected(String type) throws Exception {
         return Class.forName(INJECTION).getMethod("e", Class.class).invoke(null, Class.forName(type));
     }
 
