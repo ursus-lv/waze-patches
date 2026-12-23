@@ -1,0 +1,206 @@
+package app.template.extension.waze;
+
+import android.annotation.SuppressLint;
+import android.app.AlertDialog;
+import android.app.Application;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.util.Log;
+import android.view.View;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Settings of the patches, and the "Patch settings" page for them in Waze's own settings.
+ *
+ * The page is made of the same parts as Waze's other settings pages, so Waze shows and opens it.
+ *
+ * Reflection is used because most of these names are minified and differ between Waze versions.
+ * The names below are for Waze 5.29.5.0.
+ */
+@SuppressWarnings("unused")
+public final class PatchSettings {
+    private static final String TAG = "PatchSettings";
+
+    private static final String PREFERENCES = "morphe_patch_settings";
+    private static final String VEHICLE_DROPDOWN = "vehicle_icon_dropdown";
+
+    /** Name of the resource package, which stays the same if the app's package name is changed. */
+    private static final String RESOURCE_PACKAGE = "com.waze";
+
+    private static final String PAGE_ID = "morphe_patches";
+    /** The "About" row of Waze's settings. The page is added above it. */
+    private static final String ABOUT_ID = "about";
+
+    /** Any setting. s() returns its id. */
+    private static final String SETTING = "com.waze.settings.tree.f";
+    /** A setting with children. i() returns them and B(List) sets them. */
+    private static final String SETTING_GROUP = "com.waze.settings.tree.g";
+    private static final String PAGE = "com.waze.settings.tree.d.o";
+    private static final String SWITCH = "com.waze.settings.tree.d.t";
+    private static final String DESCRIPTION = "com.waze.settings.tree.d.m";
+    /** Q() returns the value of a switch, S(View, boolean) allows a change and R(View, boolean) makes it. */
+    private static final String SWITCH_HANDLER = "com.waze.settings.tree.c.b";
+    private static final String SETTING_TYPE = "com.waze.settings.bi";
+    private static final String ICON = "com.waze.settings.tree.d";
+    /** i(Integer) makes an icon from a resource. */
+    private static final String ICONS = "com.waze.settings.tree.a.d";
+    private static final String TEXT = "com.waze.ui.aa.n";
+    /** d(String) makes a text. */
+    private static final String TEXTS = "com.waze.ui.ab.b";
+
+    /** The value that Waze was started with. */
+    private static Boolean vehicleDropdownActive;
+
+    private PatchSettings() {
+    }
+
+    /**
+     * Whether the vehicle dropdown is changed by the patch.
+     *
+     * Stays the same until Waze is restarted, because Compose does not allow the patched code to
+     * take another path on a screen that is already shown.
+     */
+    public static synchronized boolean isVehicleDropdownEnabled() {
+        if (vehicleDropdownActive == null) {
+            boolean enabled = true;
+            try {
+                enabled = isVehicleDropdownSelected(application());
+            } catch (Throwable t) {
+                Log.e(TAG, "Could not read the settings", t);
+            }
+            vehicleDropdownActive = enabled;
+        }
+        return vehicleDropdownActive;
+    }
+
+    /** Called by the patch with the main page of Waze's settings, each time Waze creates it. */
+    public static void addPage(Object mainPage) {
+        try {
+            Class<?> group = Class.forName(SETTING_GROUP);
+            Method id = Class.forName(SETTING).getMethod("s");
+            List<Object> settings = new ArrayList<>((List<?>) group.getMethod("i").invoke(mainPage));
+
+            int position = settings.size();
+            for (int i = 0; i < settings.size(); i++) {
+                Object settingId = id.invoke(settings.get(i));
+                if (PAGE_ID.equals(settingId)) return;
+                if (ABOUT_ID.equals(settingId)) position = i;
+            }
+            settings.add(position, createPage());
+            group.getMethod("B", List.class).invoke(mainPage, settings);
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not add the settings page", t);
+        }
+    }
+
+    private static Object createPage() throws Exception {
+        Class<?> text = Class.forName(TEXT);
+        Class<?> handler = Class.forName(SWITCH_HANDLER);
+
+        Object vehicleDropdown = Class.forName(SWITCH)
+                .getConstructor(String.class, String.class, String.class, handler)
+                .newInstance(VEHICLE_DROPDOWN, "Vehicle icon dropdown", null,
+                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
+                                new VehicleDropdownHandler()));
+        Object description = Class.forName(DESCRIPTION)
+                .getConstructor(String.class, text, boolean.class)
+                .newInstance(VEHICLE_DROPDOWN + "_description", text(
+                        "Always shows the vehicle dropdown at the top center of the map, with an "
+                                + "icon. When off, Waze shows its own dropdown. A change needs a "
+                                + "restart of Waze."), false);
+
+        // The type of a page is the first constant. Waze passes no name for its statistics on its
+        // own test page either, and then does not report that the page is used.
+        Class<?> type = Class.forName(SETTING_TYPE);
+        Object pageType = ((Object[]) type.getMethod("values").invoke(null))[0];
+        return Class.forName(PAGE)
+                .getConstructor(String.class, String.class, text, Class.forName(ICON), type, List.class)
+                .newInstance(PAGE_ID, null, text("Patch settings"), icon("setting_icon_general"),
+                        pageType, new ArrayList<>(Arrays.asList(vehicleDropdown, description)));
+    }
+
+    private static Object text(String value) throws Exception {
+        return Class.forName(TEXTS).getMethod("d", String.class).invoke(null, value);
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private static Object icon(String name) throws Exception {
+        // 0, for an icon that is not found, means no icon to Waze as well.
+        int id = application().getResources().getIdentifier(name, "drawable", RESOURCE_PACKAGE);
+        return Class.forName(ICONS).getMethod("i", Integer.class).invoke(null, id);
+    }
+
+    private static final class VehicleDropdownHandler implements InvocationHandler {
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
+            switch (method.getName()) {
+                case "Q":
+                    return isVehicleDropdownSelected(application());
+                case "S":
+                    return true;
+                case "R":
+                    setVehicleDropdown((View) args[0], (Boolean) args[1]);
+                    return null;
+                case "equals":
+                    return proxy == args[0];
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "toString":
+                    return "VehicleDropdownHandler";
+                default:
+                    return null;
+            }
+        }
+    }
+
+    private static void setVehicleDropdown(View view, boolean enabled) throws Exception {
+        // Written at once, because the restart stops the app before a write in the background is done.
+        preferences(application()).edit().putBoolean(VEHICLE_DROPDOWN, enabled).commit();
+        if (view != null && enabled != isVehicleDropdownEnabled()) askToRestart(view.getContext());
+    }
+
+    private static void askToRestart(Context context) {
+        try {
+            new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Restart Waze?")
+                    .setMessage("The change is used after a restart. This stops the current drive.")
+                    .setPositiveButton("Restart", (dialog, button) -> restart(context))
+                    .setNegativeButton("Later", null)
+                    .show();
+        } catch (Throwable t) {
+            // The setting is saved and is used the next time Waze starts.
+            Log.e(TAG, "Could not ask to restart", t);
+        }
+    }
+
+    private static void restart(Context context) {
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launch == null) return;
+        context.startActivity(Intent.makeRestartActivityTask(launch.getComponent()));
+        Runtime.getRuntime().exit(0);
+    }
+
+    private static boolean isVehicleDropdownSelected(Context context) {
+        return preferences(context).getBoolean(VEHICLE_DROPDOWN, true);
+    }
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+    }
+
+    /** The patched code that draws the map has no context to pass. */
+    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
+    private static Application application() throws Exception {
+        Object application = Class.forName("android.app.ActivityThread")
+                .getMethod("currentApplication").invoke(null);
+        if (application == null) throw new IllegalStateException("No application");
+        return (Application) application;
+    }
+}

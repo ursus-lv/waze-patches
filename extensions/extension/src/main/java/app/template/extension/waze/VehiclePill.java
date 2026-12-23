@@ -34,6 +34,7 @@ public final class VehiclePill {
     private static final String FUNCTION0 = "g.h.a.a";
     /** StateFlow, where d() returns the current value. */
     private static final String STATE_FLOW = "kotlinx.coroutines.b.cd";
+    private static final String ALIGNMENT = "androidx.compose.ui.Alignment";
     /** Holds which quick settings page is open. c(page, origin) opens one. */
     private static final String QUICK_SETTINGS = "com.waze.settings.gr";
 
@@ -49,6 +50,7 @@ public final class VehiclePill {
 
     /** Called by the patch when Waze creates the dropdown. Returns false if Waze should go on as usual. */
     public static boolean setUp(FrameLayout pill) {
+        if (!PatchSettings.isVehicleDropdownEnabled()) return false;
         try {
             TextView label = findLabel(pill);
             if (label == null) throw new IllegalStateException("No label");
@@ -75,6 +77,18 @@ public final class VehiclePill {
     /** Called by the patch when Waze sets a text. Returns true if the view shows an icon instead. */
     public static boolean isSetUp(FrameLayout pill) {
         return pill.getTag() instanceof IconUpdater;
+    }
+
+    /** Called by the patch for where Waze places the dropdown on the map without a route. */
+    public static Object alignment(Object original) {
+        if (!PatchSettings.isVehicleDropdownEnabled()) return original;
+        try {
+            Object companion = Class.forName(ALIGNMENT).getField("Companion").get(null);
+            return companion.getClass().getMethod("getTopCenter").invoke(companion);
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not move the dropdown", t);
+            return original;
+        }
     }
 
     /** Called by the patch for the tap action of the dropdown that it adds to the drive screen. */

@@ -2,7 +2,6 @@ package app.template.patches.waze
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
@@ -10,9 +9,13 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 
 private const val EXTENSION_CLASS = "Lapp/template/extension/waze/VehiclePill;"
+
+private const val IS_ENABLED =
+    "Lapp/template/extension/waze/PatchSettings;->isVehicleDropdownEnabled()Z"
 
 private const val PRE_DRIVE_CLASS = "Lcom/waze/main_screen/t/al;"
 private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
@@ -127,8 +130,12 @@ val vehiclePillPatch = patch(
         PillVisibilityFingerprint.method.addInstructions(
             0,
             """
-                const/4 v0, 0x1
+                invoke-static { }, $IS_ENABLED
+                move-result v0
+                if-eqz v0, :original
                 return v0
+                :original
+                nop
             """
         )
 
@@ -142,18 +149,33 @@ val vehiclePillPatch = patch(
             if (alignmentIndex < 0) {
                 throw PatchException("Could not find where Waze places the vehicle dropdown")
             }
+            // The instruction after the call holds its result.
             val register =
-                (implementation!!.instructions.elementAt(alignmentIndex) as FiveRegisterInstruction)
-                    .registerC
-            replaceInstruction(
-                alignmentIndex,
-                "invoke-virtual { v$register }, $ALIGNMENT_COMPANION->getTopCenter()$ALIGNMENT"
+                (implementation!!.instructions.elementAt(alignmentIndex + 1) as OneRegisterInstruction)
+                    .registerA
+            addInstructions(
+                alignmentIndex + 2,
+                """
+                    invoke-static/range { v$register .. v$register }, $EXTENSION_CLASS->alignment(Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v$register
+                    check-cast v$register, $ALIGNMENT
+                """
             )
 
             // This parameter is told how much of the bottom of the map the dropdown covers, which
             // moves the map and the cards above it. At the top it must not do that.
             // Waze itself also passes null here, in landscape.
-            addInstructions(0, "const/16 p7, 0x0")
+            addInstructions(
+                0,
+                """
+                    invoke-static { }, $IS_ENABLED
+                    move-result v0
+                    if-eqz v0, :original
+                    const/16 p7, 0x0
+                    :original
+                    nop
+                """
+            )
         }
 
         // Waze has no dropdown during a drive, so add one.
@@ -176,6 +198,9 @@ val vehiclePillPatch = patch(
             addInstructions(
                 lastCallIndex + 1,
                 """
+                    invoke-static { }, $IS_ENABLED
+                    move-result v$action
+                    if-eqz v$action, :skip
                     sget-object v$action, $BOX_SCOPE->INSTANCE:$BOX_SCOPE
                     sget-object v$modifier, $MODIFIER->Companion:Landroidx/compose/ui/Modifier${'$'}Companion;
                     sget-object v$alignment, $ALIGNMENT->Companion:$ALIGNMENT_COMPANION
@@ -188,6 +213,8 @@ val vehiclePillPatch = patch(
                     check-cast v$action, Lg/h/a/a;
                     const/4 v$flags, 0x0
                     invoke-static { v$action, v$modifier, v$composer, v$flags }, $PILL_COMPOSABLE
+                    :skip
+                    nop
                 """
             )
         }
