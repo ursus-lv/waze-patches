@@ -3,9 +3,11 @@ package app.template.extension.waze;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.app.Application;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.util.Log;
 import android.view.View;
 
@@ -30,6 +32,7 @@ public final class PatchSettings {
 
     private static final String PREFERENCES = "morphe_patch_settings";
     private static final String VEHICLE_DROPDOWN = "vehicle_icon_dropdown";
+    private static final String THEME_PACKS = "morphe_theme_packs";
 
     /** Name of the resource package, which stays the same if the app's package name is changed. */
     private static final String RESOURCE_PACKAGE = "com.waze";
@@ -45,6 +48,8 @@ public final class PatchSettings {
     private static final String PAGE = "com.waze.settings.tree.d.o";
     private static final String SWITCH = "com.waze.settings.tree.d.t";
     private static final String DESCRIPTION = "com.waze.settings.tree.d.m";
+    /** A row that opens an activity. */
+    private static final String ACTIVITY_ROW = "com.waze.settings.tree.d.j";
     /** Q() returns the value of a switch, S(View, boolean) allows a change and R(View, boolean) makes it. */
     private static final String SWITCH_HANDLER = "com.waze.settings.tree.c.b";
     private static final String SETTING_TYPE = "com.waze.settings.bi";
@@ -82,6 +87,7 @@ public final class PatchSettings {
 
     /** Called by the patch with the main page of Waze's settings, each time Waze creates it. */
     public static void addPage(Object mainPage) {
+        ThemePacksActivity.wazeIsRunning = true;
         try {
             Class<?> group = Class.forName(SETTING_GROUP);
             Method id = Class.forName(SETTING).getMethod("s");
@@ -116,6 +122,14 @@ public final class PatchSettings {
                                 + "icon. When off, Waze shows its own dropdown. A change needs a "
                                 + "restart of Waze."), false);
 
+        List<Object> settings = new ArrayList<>(Arrays.asList(vehicleDropdown, description));
+        if (hasThemePacks()) {
+            settings.add(Class.forName(ACTIVITY_ROW)
+                    .getConstructor(String.class, String.class, text, Class.forName(ICON), Class.class)
+                    .newInstance(THEME_PACKS, "MORPHE_THEME_PACKS", text("Saved packs"),
+                            icon("setting_icon_general"), ThemePacksActivity.class));
+        }
+
         // The type of a page is the first constant. Waze passes no name for its statistics on its
         // own test page either, and then does not report that the page is used.
         Class<?> type = Class.forName(SETTING_TYPE);
@@ -123,7 +137,19 @@ public final class PatchSettings {
         return Class.forName(PAGE)
                 .getConstructor(String.class, String.class, text, Class.forName(ICON), type, List.class)
                 .newInstance(PAGE_ID, null, text("Patch settings"), icon("setting_icon_general"),
-                        pageType, new ArrayList<>(Arrays.asList(vehicleDropdown, description)));
+                        pageType, settings);
+    }
+
+    /** The "Save theme packs" patch adds the activity, and can be left out. */
+    private static boolean hasThemePacks() throws Exception {
+        Application application = application();
+        try {
+            application.getPackageManager().getActivityInfo(
+                    new ComponentName(application, ThemePacksActivity.class), 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private static Object text(String value) throws Exception {
