@@ -17,6 +17,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Settings of the patches, and the "Patch settings" page for them in Waze's own settings.
@@ -34,6 +35,7 @@ public final class PatchSettings {
     private static final String VEHICLE_DROPDOWN = "vehicle_icon_dropdown";
     private static final String RAW_GPS = "raw_gps";
     private static final String THEME_PACKS = "morphe_theme_packs";
+    private static final String MAP_STYLES = "morphe_map_styles";
 
     /** Name of the resource package, which stays the same if the app's package name is changed. */
     private static final String RESOURCE_PACKAGE = "com.waze";
@@ -146,11 +148,11 @@ public final class PatchSettings {
 
         List<Object> settings = new ArrayList<>(Arrays.asList(
                 vehicleDropdown, description, rawGps, rawGpsDescription));
-        if (hasThemePacks()) {
-            settings.add(Class.forName(ACTIVITY_ROW)
-                    .getConstructor(String.class, String.class, text, Class.forName(ICON), Class.class)
-                    .newInstance(THEME_PACKS, "MORPHE_THEME_PACKS", text("Saved packs"),
-                            icon("setting_icon_general"), ThemePacksActivity.class));
+        if (hasActivity(MapStylesActivity.class)) {
+            settings.add(activityRow(MAP_STYLES, "Map styles", MapStylesActivity.class));
+        }
+        if (hasActivity(ThemePacksActivity.class)) {
+            settings.add(activityRow(THEME_PACKS, "Saved packs", ThemePacksActivity.class));
         }
 
         // The type of a page is the first constant. Waze passes no name for its statistics on its
@@ -163,12 +165,20 @@ public final class PatchSettings {
                         pageType, settings);
     }
 
-    /** The "Save theme packs" patch adds the activity, and can be left out. */
-    private static boolean hasThemePacks() throws Exception {
+    private static Object activityRow(String id, String title, Class<?> activity) throws Exception {
+        return Class.forName(ACTIVITY_ROW)
+                .getConstructor(String.class, String.class, Class.forName(TEXT), Class.forName(ICON),
+                        Class.class)
+                .newInstance(id, id.toUpperCase(Locale.ROOT), text(title),
+                        icon("setting_icon_general"), activity);
+    }
+
+    /** The patches for these pages add their activities, and can be left out. */
+    private static boolean hasActivity(Class<?> activity) throws Exception {
         Application application = application();
         try {
             application.getPackageManager().getActivityInfo(
-                    new ComponentName(application, ThemePacksActivity.class), 0);
+                    new ComponentName(application, activity), 0);
             return true;
         } catch (PackageManager.NameNotFoundException e) {
             return false;
@@ -298,14 +308,16 @@ public final class PatchSettings {
     private static void setVehicleDropdown(View view, boolean enabled) throws Exception {
         // Written at once, because the restart stops the app before a write in the background is done.
         preferences(application()).edit().putBoolean(VEHICLE_DROPDOWN, enabled).commit();
-        if (view != null && enabled != isVehicleDropdownEnabled()) askToRestart(view.getContext());
+        if (view != null && enabled != isVehicleDropdownEnabled()) {
+            askToRestart(view.getContext(), "The change is saved.");
+        }
     }
 
-    private static void askToRestart(Context context) {
+    static void askToRestart(Context context, String change) {
         try {
             new AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Restart Waze?")
-                    .setMessage("The change is used after a restart. This stops the current drive.")
+                    .setMessage(change + " Waze shows it after a restart, which stops the current drive.")
                     .setPositiveButton("Restart", (dialog, button) -> restart(context))
                     .setNegativeButton("Later", null)
                     .show();
@@ -332,7 +344,7 @@ public final class PatchSettings {
 
     /** The patched code that draws the map has no context to pass. */
     @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
-    private static Application application() throws Exception {
+    static Application application() throws Exception {
         Object application = Class.forName("android.app.ActivityThread")
                 .getMethod("currentApplication").invoke(null);
         if (application == null) throw new IllegalStateException("No application");

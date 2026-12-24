@@ -1,32 +1,20 @@
 package app.template.extension.waze;
 
-import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.Intent;
-import android.graphics.Insets;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowInsets;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 
 /** Lists the saved theme packs. Opened from the "Patch settings" page. */
-public final class ThemePacksActivity extends Activity {
+public final class ThemePacksActivity extends PatchPageActivity {
     private static final String TAG = ThemePacks.TAG;
     private static final int OPEN_FILE = 1;
     private static final int COPY_FILE = 2;
@@ -38,36 +26,13 @@ public final class ThemePacksActivity extends Activity {
      */
     static volatile boolean wazeIsRunning;
 
-    private LinearLayout content;
     /** The folder of the pack that is copied to a chosen file. */
     private String copyFolder;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        setTheme(android.R.style.Theme_DeviceDefault_DayNight);
         super.onCreate(savedInstanceState);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
         if (savedInstanceState != null) copyFolder = savedInstanceState.getString(COPY_FOLDER);
-
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(20);
-        content.setPadding(padding, padding, padding, padding);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        // Android 15 and later draw the page behind the system bars.
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            }
-            return insets;
-        });
-        setContentView(scroll);
         // Reads files, so not on the main thread.
         refresh();
     }
@@ -176,14 +141,6 @@ public final class ThemePacksActivity extends Activity {
                 .putExtra(Intent.EXTRA_TITLE, ThemePacks.fileName(pack)), COPY_FILE);
     }
 
-    private void start(Intent intent, int request) {
-        try {
-            startActivityForResult(intent, request);
-        } catch (ActivityNotFoundException e) {
-            ThemePacks.toast("This phone has no app to choose a file");
-        }
-    }
-
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -210,28 +167,5 @@ public final class ThemePacksActivity extends Activity {
                 ThemePacks.toast("Could not use the file: " + ThemePacks.message(t));
             }
         });
-    }
-
-    private void text(String value, int size) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setPadding(0, dp(size > 14 ? 16 : 2), 0, dp(4));
-        content.addView(view);
-    }
-
-    private void button(ViewGroup parent, String label, Runnable action) {
-        Button view = new Button(this);
-        view.setText(label);
-        view.setAllCaps(false);
-        view.setOnClickListener(clicked -> action.run());
-        boolean inRow = parent != content;
-        parent.addView(view, new LinearLayout.LayoutParams(
-                inRow ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, inRow ? 1 : 0));
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
