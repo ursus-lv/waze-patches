@@ -145,9 +145,17 @@ val themePacksPatch = patch(
             )
         }
 
-        ThemeSelectionFingerprint.method.addInstruction(
+        // The items are not used if they are only saved.
+        ThemeSelectionFingerprint.method.addInstructions(
             0,
-            "invoke-static { p1 }, $BUTTON_CLASS->onSelection($OBJECT)V"
+            """
+                invoke-static { p1 }, $BUTTON_CLASS->onSelection($OBJECT)Z
+                move-result v0
+                if-eqz v0, :original
+                return-void
+                :original
+                nop
+            """
         )
     }
 }

@@ -56,7 +56,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
         content.removeAllViews();
         text("Saved packs", 24);
         text("Restoring a pack does not ask Waze's server, so your location does not matter. "
-                + "To save a pack, open its page in Waze and tap Save.", 14);
+                + "To save a pack, open its page in Waze, tap Save, select the items and tap the page's own button.", 14);
         button(content, "Open a pack file", this::openFile);
         button(content, "Save the pack in use", this::savePackInUse);
         if (packs.isEmpty()) {

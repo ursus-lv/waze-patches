@@ -21,8 +21,9 @@ import java.util.List;
 /**
  * The "Save" button on Waze's theme pages, which are web pages.
  *
- * Waze only learns which items a pack has when the button of the page that uses the pack is tapped.
- * So the pack is saved at once if that was done already, and otherwise as soon as it is done.
+ * The page only tells Waze which items are selected when its own button, which uses them, is tapped.
+ * So after a tap on Save, the next tap on that button saves the items instead of using them. If
+ * they are in use already, they are saved at once.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
  * The names below are for Waze 5.29.5.0.
@@ -34,11 +35,16 @@ public final class ThemePackSaveButton {
     private static WeakReference<FrameLayout> currentView = new WeakReference<>(null);
     private static WeakReference<Object> currentFragment = new WeakReference<>(null);
 
-    /** The items that were selected last, and the address of the page on which that was done. */
-    private static String[] selected;
-    private static String selectedPage;
-    /** Whether to save the next pack that is selected. */
-    private static boolean waiting;
+    /** The button, to show what a tap on it does. */
+    private static WeakReference<TextView> currentButton = new WeakReference<>(null);
+
+    /** The items that were selected on one page, by one or more taps on its button. */
+    private static String[] collected;
+    private static String collectedPage;
+    /** Whether some of them are in use, but not saved. */
+    private static boolean unsaved;
+    /** Whether to save the next selection instead of using it. Read on the thread of the page. */
+    private static volatile boolean waiting;
 
     private ThemePackSaveButton() {
     }
@@ -48,12 +54,12 @@ public final class ThemePackSaveButton {
         try {
             currentView = new WeakReference<>(webView);
             currentFragment = new WeakReference<>(fragment);
-            selected = null;
+            collected = null;
+            unsaved = false;
             waiting = false;
 
             Context context = webView.getContext();
             TextView button = new TextView(context);
-            button.setText("Save");
             button.setTextColor(Color.WHITE);
             button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             button.setGravity(Gravity.CENTER);
@@ -74,17 +80,22 @@ public final class ThemePackSaveButton {
             int margin = dp(context, 12);
             layout.setMargins(margin, margin, margin, margin);
             webView.addView(button, layout);
+            currentButton = new WeakReference<>(button);
+            setWaiting(false);
         } catch (Throwable t) {
             Log.e(TAG, "Could not add the Save button", t);
         }
     }
 
-    /** Called by the patch with the request of the page to use or stop using items. */
-    public static void onSelection(Object request) {
+    /**
+     * Called by the patch with the request of the page to use or stop using items.
+     * Returns whether the items are saved instead, so Waze must ignore the request.
+     */
+    public static boolean onSelection(Object request) {
         try {
-            if (request == null) return;
+            if (request == null) return false;
             List<?> actions = (List<?>) WazeTypes.call(request, "getActions");
-            if (actions == null) return;
+            if (actions == null) return false;
             String[] keys = new String[ThemePacks.TYPES.length];
             boolean any = false;
             for (Object action : actions) {
@@ -95,36 +106,62 @@ public final class ThemePackSaveButton {
                 keys[((Enum<?>) WazeTypes.call(action, "getType")).ordinal()] = key;
                 any = true;
             }
-            if (!any) return;
+            if (!any) return false;
+            boolean saveOnly = waiting;
+            waiting = false;
             // A page can call Waze on another thread.
             ThemePacks.onMainThread(() -> {
-                selected = keys;
-                selectedPage = page();
-                if (waiting) {
-                    waiting = false;
-                    ThemePacks.save(title(), keys, null);
-                }
+                setWaiting(false);
+                collect(keys);
+                if (saveOnly) save();
+                else unsaved = true;
             });
+            return saveOnly;
         } catch (Throwable t) {
             Log.e(TAG, "Could not read the selected items", t);
+            return false;
         }
     }
 
     private static void onClick() {
-        String page = page();
-        if (selected != null && page != null && page.equals(selectedPage)) {
-            ThemePacks.save(title(), selected, null);
+        if (waiting) {
+            setWaiting(false);
+        } else if (unsaved && collected != null && collectedPage.equals(page())) {
+            save();
         } else {
-            waiting = true;
-            ThemePacks.toast("Now tap the button of this page that applies the pack. "
-                    + "It will be saved at the same time.");
+            setWaiting(true);
+            ThemePacks.toast("Select the items and tap the page's own button. "
+                    + "They will be saved, not applied.");
         }
     }
 
-    /** The address changes if the page goes from one pack to another. */
+    private static void setWaiting(boolean value) {
+        waiting = value;
+        TextView button = currentButton.get();
+        if (button != null) button.setText(value ? "Cancel save" : "Save");
+    }
+
+    /** Adds to the items that were selected on the same page before. */
+    private static void collect(String[] keys) {
+        String page = page();
+        String[] all = collected != null && collectedPage.equals(page)
+                ? collected.clone() : new String[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i] != null) all[i] = keys[i];
+        }
+        collected = all;
+        collectedPage = page;
+    }
+
+    private static void save() {
+        unsaved = false;
+        ThemePacks.save(title(), collected, null);
+    }
+
+    /** The address or the title changes if the page goes from one pack to another. */
     private static String page() {
         WebView webView = findWebView(currentView.get());
-        return webView == null ? null : webView.getUrl();
+        return title() + "\n" + (webView == null ? "" : webView.getUrl());
     }
 
     private static WebView findWebView(View view) {

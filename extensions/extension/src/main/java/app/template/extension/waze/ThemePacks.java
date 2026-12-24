@@ -98,14 +98,20 @@ public final class ThemePacks {
             return String.join(", ", types);
         }
 
-        private boolean hasSameItems(Pack other) {
+        /** Whether every item of the other pack is also in this one. */
+        private boolean contains(Pack other) {
             for (String type : TYPES) {
-                JSONObject item = item(type);
                 JSONObject otherItem = other.item(type);
-                if ((item == null) != (otherItem == null)) return false;
-                if (item != null && !item.optString("key").equals(otherItem.optString("key"))) return false;
+                if (otherItem == null) continue;
+                JSONObject item = item(type);
+                if (item == null || !item.optString("key").equals(otherItem.optString("key"))) return false;
             }
             return true;
+        }
+
+        /** Whether this is a later save of the other pack, with the same items or more. */
+        private boolean replaces(Pack other) {
+            return contains(other) && (other.contains(this) || name().equals(other.name()));
         }
     }
 
@@ -477,7 +483,7 @@ public final class ThemePacks {
             out.write(pack.description.toString(2).getBytes(StandardCharsets.UTF_8));
         }
         for (Pack other : new ArrayList<>(current)) {
-            if (!other.folder.equals(pack.folder) && other.hasSameItems(pack)) {
+            if (!other.folder.equals(pack.folder) && pack.replaces(other)) {
                 current.remove(other);
                 deleteFolder(other.folder);
             }
