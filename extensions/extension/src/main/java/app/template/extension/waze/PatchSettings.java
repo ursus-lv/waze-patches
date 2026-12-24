@@ -34,6 +34,8 @@ public final class PatchSettings {
     private static final String PREFERENCES = "morphe_patch_settings";
     private static final String VEHICLE_DROPDOWN = "vehicle_icon_dropdown";
     private static final String RAW_GPS = "raw_gps";
+    private static final String DEBUG_TOOLS = "debug_tools";
+    private static final String DEVELOPER_SETTINGS = "morphe_developer_settings";
     private static final String THEME_PACKS = "morphe_theme_packs";
     private static final String MAP_STYLES = "morphe_map_styles";
 
@@ -64,8 +66,16 @@ public final class PatchSettings {
     private static final String TEXTS = "com.waze.ui.ab.b";
 
     private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
-    /** A value of Waze's configuration. b() returns it. */
+    /** A value of Waze's configuration. b() returns it and d(Object) changes it. */
     private static final String CONFIG_VALUE = "com.waze.config.f";
+    private static final String RAW_GPS_CONFIG = "CONFIG_VALUE_GPS_SHOW_RAW_GPS";
+    /** Also changed by the search command ##@debugtools. */
+    private static final String DEBUG_TOOLS_CONFIG = "CONFIG_VALUE_REALTIME_DEBUG_TOOLS_ENABLED";
+    /**
+     * Waze's list of internal settings. The search command ##@config only opens it if the debug
+     * tools are on, but the activity itself does not check that. Its name is not minified.
+     */
+    private static final String DEVELOPER_SETTINGS_ACTIVITY = "com.waze.config.DebugConfigListActivity";
     /** b(String, callback) runs a hidden search command. */
     private static final String SEARCH = "com.waze.search.SearchNativeManager";
     private static final String CALLBACK = "g.h.a.l";
@@ -155,6 +165,20 @@ public final class PatchSettings {
             settings.add(activityRow(THEME_PACKS, "Saved packs", ThemePacksActivity.class));
         }
 
+        settings.add(Class.forName(SWITCH)
+                .getConstructor(String.class, String.class, String.class, handler)
+                .newInstance(DEBUG_TOOLS, "Debug tools", null,
+                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
+                                new DebugToolsHandler())));
+        settings.add(activityRow(DEVELOPER_SETTINGS, "Developer settings",
+                Class.forName(DEVELOPER_SETTINGS_ACTIVITY)));
+        settings.add(Class.forName(DESCRIPTION)
+                .getConstructor(String.class, text, boolean.class)
+                .newInstance(DEVELOPER_SETTINGS + "_description", text(
+                        "Debug tools adds Waze's own debug items. Developer settings opens Waze's "
+                                + "list of internal settings, also when debug tools are off. A wrong "
+                                + "value there can break Waze."), false));
+
         // The type of a page is the first constant. Waze passes no name for its statistics on its
         // own test page either, and then does not report that the page is used.
         Class<?> type = Class.forName(SETTING_TYPE);
@@ -213,6 +237,30 @@ public final class PatchSettings {
                     return System.identityHashCode(proxy);
                 case "toString":
                     return "VehicleDropdownHandler";
+                default:
+                    return null;
+            }
+        }
+    }
+
+    private static final class DebugToolsHandler implements InvocationHandler {
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
+            switch (method.getName()) {
+                case "Q":
+                    return isConfigOn(DEBUG_TOOLS_CONFIG);
+                case "S":
+                    return true;
+                case "R":
+                    Class.forName(CONFIG_VALUE).getMethod("d", Object.class)
+                            .invoke(config(DEBUG_TOOLS_CONFIG), args[1]);
+                    return null;
+                case "equals":
+                    return proxy == args[0];
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "toString":
+                    return "DebugToolsHandler";
                 default:
                     return null;
             }
@@ -278,8 +326,15 @@ public final class PatchSettings {
     }
 
     private static boolean isRawGpsShown() throws Exception {
-        Object value = Class.forName(CONFIG_VALUES).getField("CONFIG_VALUE_GPS_SHOW_RAW_GPS").get(null);
-        return (Boolean) Class.forName(CONFIG_VALUE).getMethod("b").invoke(value);
+        return isConfigOn(RAW_GPS_CONFIG);
+    }
+
+    private static Object config(String name) throws Exception {
+        return Class.forName(CONFIG_VALUES).getField(name).get(null);
+    }
+
+    private static boolean isConfigOn(String name) throws Exception {
+        return (Boolean) Class.forName(CONFIG_VALUE).getMethod("b").invoke(config(name));
     }
 
     /** Waze calls back on the main thread. */
