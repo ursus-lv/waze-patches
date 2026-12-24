@@ -11,7 +11,6 @@ import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction20t
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -21,21 +20,10 @@ private const val EXTENSION_CLASS = "Lapp/template/extension/waze/MapViewToggle;
 private const val PRE_DRIVE_CLASS = "Lcom/waze/main_screen/t/al;"
 private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
 
-private const val STATE_HOLDER_CLASS =
-    "Lcom/waze/main_screen/audio_sdk_button/presentation/AudioSdkButtonStateHolder;"
-
 /** The composable that draws the compass. */
 private const val DRAW_COMPASS_CLASS = "Lcom/waze/main_screen/b/d/f;"
 private const val DRAW_COMPASS = "$DRAW_COMPASS_CLASS->b(Lcom/waze/main_screen/c/a/f;" +
     "Landroidx/compose/ui/Modifier;ZILandroidx/compose/runtime/Composer;I)V"
-
-/** The composable that draws any map button. */
-private const val DRAW_BUTTON = "Lcom/waze/ui/d/y;->f(Lcom/waze/ui/d/aa;" +
-    "Landroidx/compose/ui/Modifier;Lcom/waze/ui/d/x;JLg/h/a/a;Lg/h/a/a;Lg/h/a/q;" +
-    "Landroidx/compose/runtime/Composer;II)V"
-
-/** Position of the long press action in the registers of that call. The long before it takes two. */
-private const val LONG_PRESS_REGISTER_OFFSET = 6
 
 private val COMPATIBILITY_WAZE = Compatibility(
     name = "Waze",
@@ -74,21 +62,11 @@ private object MidDrivePortraitFingerprint : Fingerprint(
     ),
 )
 
-/**
- * Draws the music button, and also the button that this patch adds.
- */
-private object AudioButtonFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/main_screen/b/b/f;",
-    returnType = "V",
-    strings = listOf(
-        "com.waze.main_screen.button_pack.audio_sdk_button.AudioSdkButtonV1 (AudioSdkButtonV1.kt:37)"
-    ),
-)
-
 @Suppress("unused")
 val mapViewTogglePatch = patch(
     name = "2D/3D map button",
-    description = "Adds a button under the compass that switches the map between 2D and 3D.",
+    description = "Adds the \"Map view\" switch of the settings under the compass, one option wide. " +
+        "A tap goes on to the next one: 3D, Auto or 2D.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
@@ -96,7 +74,7 @@ val mapViewTogglePatch = patch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        // Waze skips the compass if it is turned off. The button must stay, so instead Waze always
+        // Waze skips the compass if it is turned off. The switch must stay, so instead Waze always
         // goes on to the compass, and the compass itself draws nothing if it is off.
         CompassFingerprint.method.addInstructions(
             0,
@@ -138,33 +116,6 @@ val mapViewTogglePatch = patch(
                 val target = (instructions[checkIndex] as BuilderOffsetInstruction).target
                 replaceInstruction(checkIndex, BuilderInstruction20t(Opcode.GOTO_16, target))
             }
-        }
-
-        // Waze's long press action asks to hide the audio player. The added button must not do that.
-        AudioButtonFingerprint.method.apply {
-            val instructions = implementation!!.instructions.toList()
-            fun indexOfCall(reference: String) = instructions.indexOfFirst {
-                (it as? ReferenceInstruction)?.reference?.toString() == reference
-            }
-
-            val getStateIndex =
-                indexOfCall("$STATE_HOLDER_CLASS->getState()Lkotlinx/coroutines/b/cd;")
-            val drawIndex = indexOfCall(DRAW_BUTTON)
-            if (getStateIndex < 0 || drawIndex < getStateIndex) {
-                throw PatchException("Could not find where Waze draws the music button")
-            }
-            val holder = (instructions[getStateIndex] as FiveRegisterInstruction).registerC
-            val longPress = (instructions[drawIndex] as RegisterRangeInstruction).startRegister +
-                LONG_PRESS_REGISTER_OFFSET
-
-            addInstructions(
-                drawIndex,
-                """
-                    invoke-static { v$holder, v$longPress }, $EXTENSION_CLASS->longPressAction(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object v$longPress
-                    check-cast v$longPress, Lg/h/a/a;
-                """
-            )
         }
     }
 }
