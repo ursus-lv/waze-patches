@@ -57,8 +57,8 @@ private val mapStylesManifestPatch = patch {
 @Suppress("unused")
 val mapStylesPatch = patch(
     name = "Map styles",
-    description = "Adds a \"Map styles\" page to \"Patch settings\", which exports the colors of " +
-        "the light, dark and map editors styles to a JSON file and imports a changed one. " +
+    description = "Adds a \"Map styles\" page to \"Patch settings\", which exports the colors " +
+        "and road widths of the light, dark and map editors styles to a JSON file and imports a changed one. " +
         "Also applies \"Patch settings\".",
     default = true
 ) {

@@ -8,7 +8,7 @@ import android.widget.LinearLayout;
 
 import app.template.extension.waze.MapStyles.Theme;
 
-/** Exports and imports the colors of the map. Opened from the "Patch settings" page. */
+/** Exports and imports the colors and road widths of the map. Opened from the "Patch settings" page. */
 public final class MapStylesActivity extends PatchPageActivity {
     private static final int IMPORT = 1;
     private static final int EXPORT = 2;
@@ -35,13 +35,15 @@ public final class MapStylesActivity extends PatchPageActivity {
     private void show() {
         content.removeAllViews();
         text("Map styles", 24);
-        text("Export the colors of a map style, change them in a text editor, then import the file "
-                + "again. Colors are written as #RRGGBB, or #RRGGBBAA with transparency. "
+        text("Export a map style, change it in a text editor, then import the file again. Colors are "
+                + "written as #RRGGBB, or #RRGGBBAA with transparency. The \"roads\" part has the "
+                + "width and exact color of each road type. Its numbers are zoom steps: 0 is close "
+                + "up, and a higher number is further out. "
                 + "Waze has to restart to show a change.", 14);
         for (Theme theme : Theme.values()) {
             int changes = MapStyles.changeCount(this, theme);
             text(theme.title, 18);
-            text(changes == 0 ? "Original colors" : count(changes) + " changed", 14);
+            text(changes == 0 ? "Original style" : count(changes) + " changed", 14);
             LinearLayout buttons = new LinearLayout(this);
             content.addView(buttons);
             button(buttons, "Import", () -> importFile(theme));
@@ -66,12 +68,12 @@ public final class MapStylesActivity extends PatchPageActivity {
 
     private void reset(Theme theme) {
         if (MapStyles.changeCount(this, theme) == 0) {
-            ThemePacks.toast("\"" + theme.title + "\" already has its original colors");
+            ThemePacks.toast("\"" + theme.title + "\" is already the original style");
             return;
         }
         run(() -> {
             MapStyles.reset(this, theme);
-            changed("\"" + theme.title + "\" has its original colors again.");
+            changed("\"" + theme.title + "\" is the original style again.");
         });
     }
 
@@ -84,16 +86,16 @@ public final class MapStylesActivity extends PatchPageActivity {
         if (request == IMPORT) {
             run(() -> {
                 boolean wasChanged = MapStyles.changeCount(this, theme) > 0;
-                int changes = MapStyles.importColors(this, theme, file);
+                int changes = MapStyles.importStyle(this, theme, file);
                 if (changes == 0 && !wasChanged) {
-                    ThemePacks.toast("The file has the original colors, so nothing changes");
+                    ThemePacks.toast("The file has the original values, so nothing changes");
                 } else {
                     changed("\"" + theme.title + "\" now has " + count(changes) + " changed.");
                 }
             });
         } else if (request == EXPORT) {
             run(() -> {
-                MapStyles.exportColors(this, theme, file);
+                MapStyles.exportStyle(this, theme, file);
                 ThemePacks.toast("Exported \"" + theme.title + "\"");
             });
         }
@@ -123,7 +125,7 @@ public final class MapStylesActivity extends PatchPageActivity {
         });
     }
 
-    private static String count(int colors) {
-        return colors == 1 ? "1 color" : colors + " colors";
+    private static String count(int values) {
+        return values == 1 ? "1 value" : values + " values";
     }
 }
