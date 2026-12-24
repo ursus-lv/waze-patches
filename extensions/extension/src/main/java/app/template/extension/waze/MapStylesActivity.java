@@ -8,7 +8,7 @@ import android.widget.LinearLayout;
 
 import app.template.extension.waze.MapStyles.Theme;
 
-/** Exports and imports the colors and road widths of the map. Opened from the "Patch settings" page. */
+/** Exports and imports the colors, widths and labels of the map. Opened from the "Patch settings" page. */
 public final class MapStylesActivity extends PatchPageActivity {
     private static final int IMPORT = 1;
     private static final int EXPORT = 2;
@@ -36,9 +36,9 @@ public final class MapStylesActivity extends PatchPageActivity {
         content.removeAllViews();
         text("Map styles", 24);
         text("Export a map style, change it in a text editor, then import the file again. Colors are "
-                + "written as #RRGGBB, or #RRGGBBAA with transparency. The \"roads\" part has the "
-                + "width and exact color of each road type. Its numbers are zoom steps: 0 is close "
-                + "up, and a higher number is further out. "
+                + "written as #RRGGBB, or #RRGGBBAA with transparency. After the base colors come the "
+                + "details of roads, areas, routes and labels. Their numbers are zoom steps: 0 is "
+                + "close up, and a higher number is further out. "
                 + "Waze has to restart to show a change.", 14);
         for (Theme theme : Theme.values()) {
             int changes = MapStyles.changeCount(this, theme);
