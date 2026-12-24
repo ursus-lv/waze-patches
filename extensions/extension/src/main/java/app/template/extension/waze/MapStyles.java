@@ -142,6 +142,11 @@ public final class MapStyles {
             throw new IllegalArgumentException("It is not a valid JSON file. " + e.getMessage());
         }
 
+        if (!json.has(MapStyleRoads.SECTION)) {
+            throw new IllegalArgumentException("The file has no \"" + MapStyleRoads.SECTION
+                    + "\" section. Export the style again to get one.");
+        }
+
         Map<String, String> originals = originalColors(context, theme);
         Map<String, String> colors = new LinkedHashMap<>(originals);
         Map<String, String> changes = new LinkedHashMap<>();
@@ -158,12 +163,10 @@ public final class MapStyles {
             changes.put(name, color);
             colors.put(name, color);
         }
-        if (json.has(MapStyleRoads.SECTION)) {
-            // A road color that was not edited can be the one for the original base color, or for
-            // the changed one. Waze keeps computing it in both cases.
-            importRoads(object(json, MapStyleRoads.SECTION), roads(context, theme, originals),
-                    roads(context, theme, colors), changes);
-        }
+        // A road color that was not edited can be the one for the original base color, or for the
+        // changed one. Waze keeps computing it in both cases.
+        importRoads(object(json, MapStyleRoads.SECTION), roads(context, theme, originals),
+                roads(context, theme, colors), changes);
         save(context, theme, changes);
         return changes.size();
     }
