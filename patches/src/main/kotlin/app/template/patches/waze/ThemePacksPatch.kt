@@ -96,8 +96,8 @@ private val themePacksManifestPatch = patch {
 @Suppress("unused")
 val themePacksPatch = patch(
     name = "Save theme packs",
-    description = "Adds a \"Save\" button to the theme pages, which saves the car, mood and voice " +
-        "of a pack to a file. The \"Saved packs\" page in \"Patch settings\" restores them " +
+    description = "Adds a \"Store pack\" button to the theme pages, which saves every car, mood and " +
+        "voice of a pack to a file, and a \"Save\" button for the selected ones. The \"Saved packs\" page in \"Patch settings\" restores them " +
         "without a check of the location. Also applies \"Patch settings\".",
     default = true
 ) {

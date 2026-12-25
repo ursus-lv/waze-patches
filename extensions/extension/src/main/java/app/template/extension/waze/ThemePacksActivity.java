@@ -6,10 +6,17 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import org.json.JSONObject;
 
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -56,7 +63,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
         content.removeAllViews();
         text("Saved packs", 24);
         text("Restoring a pack does not ask Waze's server, so your location does not matter. "
-                + "To save a pack, open its page in Waze, tap Save, select the items and tap the page's own button.", 14);
+                + "To save a pack, open its page in Waze and tap Store pack.", 14);
         button(content, "Open a pack file", this::openFile);
         button(content, "Save the pack in use", this::savePackInUse);
         if (packs.isEmpty()) {
@@ -77,10 +84,63 @@ public final class ThemePacksActivity extends PatchPageActivity {
 
     private void restore(ThemePacks.Pack pack) {
         if (wazeIsRunning) {
-            ThemePacks.restore(pack);
+            choose(pack);
         } else {
             ThemePacks.toast("Open Waze first, then come back here to restore the pack");
         }
+    }
+
+    /** Asks which items to use, if there is a choice. */
+    private void choose(ThemePacks.Pack pack) {
+        int count = ThemePacks.TYPES.length;
+        String[] keys = new String[count];
+        Spinner[] lists = new Spinner[count];
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(24), dp(8), dp(24), 0);
+        boolean anyChoice = false;
+        for (int i = 0; i < count; i++) {
+            List<JSONObject> items = pack.items(ThemePacks.TYPES[i]);
+            if (items.isEmpty()) continue;
+            keys[i] = items.get(0).optString("key");
+            if (items.size() > 1) anyChoice = true;
+            List<String> labels = new ArrayList<>();
+            for (JSONObject item : items) labels.add(ThemePacks.label(item));
+            labels.add("Keep the one in use");
+            TextView title = new TextView(this);
+            title.setText(new String[]{"Car", "Mood", "Voice"}[i]);
+            title.setPadding(0, dp(12), 0, 0);
+            view.addView(title);
+            lists[i] = new Spinner(this);
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_item, labels);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            lists[i].setAdapter(adapter);
+            view.addView(lists[i]);
+        }
+        if (!anyChoice) {
+            ThemePacks.restore(pack, keys);
+            return;
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(view);
+        new AlertDialog.Builder(this)
+                .setTitle(pack.name())
+                .setView(scroll)
+                .setPositiveButton("Restore", (dialog, button) -> {
+                    boolean any = false;
+                    for (int i = 0; i < count; i++) {
+                        if (lists[i] == null) continue;
+                        List<JSONObject> items = pack.items(ThemePacks.TYPES[i]);
+                        int chosen = lists[i].getSelectedItemPosition();
+                        keys[i] = chosen >= 0 && chosen < items.size()
+                                ? items.get(chosen).optString("key") : null;
+                        if (keys[i] != null) any = true;
+                    }
+                    if (any) ThemePacks.restore(pack, keys);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void savePackInUse() {

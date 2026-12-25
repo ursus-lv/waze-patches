@@ -72,7 +72,7 @@ abstract class PatchPageActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, inRow ? 1 : 0));
     }
 
-    private int dp(int value) {
+    final int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
