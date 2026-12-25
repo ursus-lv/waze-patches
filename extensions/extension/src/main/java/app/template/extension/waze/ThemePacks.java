@@ -5,6 +5,8 @@ import android.app.Application;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
@@ -17,6 +19,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -64,6 +67,7 @@ public final class ThemePacks {
     private static final int MAX_ITEMS = 500;
     private static final long MAX_FILE_SIZE = 200L * 1024 * 1024;
     private static final long MAX_PACK_SIZE = 2048L * 1024 * 1024;
+    private static final long MAX_PICTURE_SIZE = 20L * 1024 * 1024;
     private static final String DOWNLOAD_FOLDER = Environment.DIRECTORY_DOWNLOADS + "/Waze packs";
 
     /** Saving, importing and deleting run here, one at a time. */
@@ -133,6 +137,11 @@ public final class ThemePacks {
 
         File zip(JSONObject item) {
             return new File(folder, item.optString("file"));
+        }
+
+        /** The picture of a voice. The files of the other items have their own pictures. */
+        File picture(JSONObject item) {
+            return new File(folder, item.optString("file").replace(".zip", ".png"));
         }
 
         /** Such as "car, mood, 3 voices". */
@@ -379,6 +388,7 @@ public final class ThemePacks {
                 }
                 check(json, zip);
                 items.put(json);
+                if (request.type.equals("voice")) downloadPicture(pack, json);
             } catch (Throwable t) {
                 Log.e(TAG, "Could not save the " + request.type + " " + request.key, t);
                 zip.delete();
@@ -471,7 +481,10 @@ public final class ThemePacks {
                 List<File> files = new ArrayList<>();
                 files.add(new File(pack.folder, DESCRIPTION_FILE));
                 files.add(new File(pack.folder, PAGE_FILE));
-                for (JSONObject item : pack.items()) files.add(pack.zip(item));
+                for (JSONObject item : pack.items()) {
+                    files.add(pack.zip(item));
+                    files.add(pack.picture(item));
+                }
                 for (File file : files) {
                     if (!file.isFile()) continue;
                     zip.putNextEntry(new ZipEntry(file.getName()));
@@ -487,6 +500,80 @@ public final class ThemePacks {
     static String fileName(Pack pack) {
         String name = pack.name().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").trim();
         return (name.isEmpty() ? "Waze pack" : name) + ".zip";
+    }
+
+    // endregion
+
+    // region Pictures
+
+    private static void downloadPicture(Pack pack, JSONObject item) {
+        String url = item.optString("preview");
+        if (url.isEmpty()) return;
+        File target = pack.picture(item);
+        File partial = new File(pack.folder, target.getName() + ".tmp");
+        try {
+            download(url, partial);
+            if (!partial.renameTo(target)) throw new IOException("The picture can't be kept");
+        } catch (Exception e) {
+            // The pack works without it.
+            Log.w(TAG, "Could not download a picture", e);
+            partial.delete();
+        }
+    }
+
+    /** Returns the picture of an item, or null if there is none. Not for the main thread. */
+    static Bitmap picture(Pack pack, JSONObject item, int size) {
+        try {
+            byte[] data;
+            if (item.optString("kind").equals("voice")) {
+                File file = pack.picture(item);
+                // Packs that were saved before have no picture yet.
+                if (!file.isFile()) downloadPicture(pack, item);
+                if (!file.isFile()) return null;
+                try (InputStream in = new FileInputStream(file)) {
+                    data = read(in);
+                }
+            } else {
+                try (ZipFile zip = new ZipFile(pack.zip(item))) {
+                    ZipEntry entry = findPicture(zip);
+                    if (entry == null) return null;
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        data = read(in);
+                    }
+                }
+            }
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            options.inSampleSize = Math.max(1, Math.max(options.outWidth, options.outHeight) / size);
+            options.inJustDecodeBounds = false;
+            return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not read a picture", t);
+            return null;
+        }
+    }
+
+    /** Moods have x1.png to x3.png, from small to large. Cars have the same in a folder "2D". */
+    private static ZipEntry findPicture(ZipFile zip) {
+        ZipEntry best = null;
+        String bestName = "";
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            String name = entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
+            if (name.matches("x[1-3]\\.png") && name.compareTo(bestName) > 0) {
+                best = entry;
+                bestName = name;
+            }
+        }
+        return best;
+    }
+
+    private static byte[] read(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        copy(in, out, MAX_PICTURE_SIZE);
+        return out.toByteArray();
     }
 
     // endregion
@@ -529,6 +616,8 @@ public final class ThemePacks {
                     }
                     ZipEntry itemZip = zip.getEntry(name);
                     if (itemZip != null) extract(zip, itemZip, pack.zip(item));
+                    ZipEntry picture = zip.getEntry(pack.picture(item).getName());
+                    if (picture != null) extract(zip, picture, pack.picture(item));
                     check(item, pack.zip(item));
                 }
             }
@@ -659,8 +748,8 @@ public final class ThemePacks {
     private static JSONObject findItem(String type, String key) {
         for (Pack pack : packs()) {
             for (JSONObject item : pack.items(type)) {
-            if (key.equals(item.optString("key")) || key.equals(item.optString("id"))) return item;
-            if (!type.equals("voice") && key.equals(item.optString("name"))) return item;
+                if (key.equals(item.optString("key")) || key.equals(item.optString("id"))) return item;
+                if (!type.equals("voice") && key.equals(item.optString("name"))) return item;
             }
         }
         return null;
@@ -710,7 +799,7 @@ public final class ThemePacks {
     private static JSONObject readJson(File file) throws IOException, JSONException {
         if (file.length() > 1024 * 1024) throw new IOException("The description is too large");
         try (InputStream in = new FileInputStream(file)) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
             copy(in, out);
             return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
         }

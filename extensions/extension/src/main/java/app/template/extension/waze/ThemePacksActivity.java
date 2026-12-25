@@ -2,12 +2,17 @@ package app.template.extension.waze;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
-import android.widget.ArrayAdapter;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -16,7 +21,6 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.text.DateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -90,7 +94,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
         }
     }
 
-    /** Asks which items to use, if there is a choice. */
+    /** Asks which items to use. Any of them can be left out. */
     private void choose(ThemePacks.Pack pack) {
         int count = ThemePacks.TYPES.length;
         String[] keys = new String[count];
@@ -98,29 +102,16 @@ public final class ThemePacksActivity extends PatchPageActivity {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(24), dp(8), dp(24), 0);
-        boolean anyChoice = false;
         for (int i = 0; i < count; i++) {
             List<JSONObject> items = pack.items(ThemePacks.TYPES[i]);
             if (items.isEmpty()) continue;
-            keys[i] = items.get(0).optString("key");
-            if (items.size() > 1) anyChoice = true;
-            List<String> labels = new ArrayList<>();
-            for (JSONObject item : items) labels.add(ThemePacks.label(item));
-            labels.add("Keep the one in use");
             TextView title = new TextView(this);
             title.setText(new String[]{"Car", "Mood", "Voice"}[i]);
             title.setPadding(0, dp(12), 0, 0);
             view.addView(title);
             lists[i] = new Spinner(this);
-            ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                    android.R.layout.simple_spinner_item, labels);
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            lists[i].setAdapter(adapter);
+            lists[i].setAdapter(new ItemAdapter(pack, items));
             view.addView(lists[i]);
-        }
-        if (!anyChoice) {
-            ThemePacks.restore(pack, keys);
-            return;
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(view);
@@ -138,9 +129,66 @@ public final class ThemePacksActivity extends PatchPageActivity {
                         if (keys[i] != null) any = true;
                     }
                     if (any) ThemePacks.restore(pack, keys);
+                    else ThemePacks.toast("Nothing was chosen, so nothing changed");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** The items of one type with their pictures, and after them the choice to change nothing. */
+    private final class ItemAdapter extends BaseAdapter {
+        private final List<JSONObject> items;
+        private final Bitmap[] pictures;
+
+        ItemAdapter(ThemePacks.Pack pack, List<JSONObject> items) {
+            this.items = items;
+            pictures = new Bitmap[items.size()];
+            int size = dp(56);
+            new Thread(() -> {
+                for (int i = 0; i < pictures.length && !isDestroyed(); i++) {
+                    int position = i;
+                    Bitmap picture = ThemePacks.picture(pack, items.get(i), size);
+                    if (picture == null) continue;
+                    runOnUiThread(() -> {
+                        pictures[position] = picture;
+                        notifyDataSetChanged();
+                    });
+                }
+            }).start();
+        }
+
+        
+        public int getCount() {
+            return items.size() + 1;
+        }
+
+        
+        public Object getItem(int position) {
+            return position < items.size() ? items.get(position) : null;
+        }
+
+        
+        public long getItemId(int position) {
+            return position;
+        }
+
+        
+        public View getView(int position, View old, ViewGroup parent) {
+            LinearLayout row = new LinearLayout(ThemePacksActivity.this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(4), dp(8), dp(4));
+            ImageView picture = new ImageView(ThemePacksActivity.this);
+            picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (position < items.size()) picture.setImageBitmap(pictures[position]);
+            row.addView(picture, new LinearLayout.LayoutParams(dp(56), dp(56)));
+            TextView label = new TextView(ThemePacksActivity.this);
+            label.setText(position < items.size()
+                    ? ThemePacks.label(items.get(position)) : "Keep the one in use");
+            label.setTextSize(16);
+            label.setPadding(dp(12), 0, 0, 0);
+            row.addView(label);
+            return row;
+        }
     }
 
     private void savePackInUse() {
