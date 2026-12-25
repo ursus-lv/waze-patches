@@ -12,7 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -25,37 +24,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The "Store pack" and "Save" buttons on Waze's theme pages, which are web pages.
+ * The "Store pack" button on Waze's theme pages, which are web pages.
  *
- * "Store pack" saves every item of the pack. The page gets the list of them from Waze's server when
+ * It saves every item of the pack. The page gets the list of them from Waze's server when
  * it opens, and keeps it in the state of its React components, where it is read here. The page also
  * holds the user's login, which is not touched.
- *
- * "Save" saves only the selected items. The page only tells Waze which items are selected when its own button, which uses them, is tapped.
- * So after a tap on Save, the next tap on that button saves the items instead of using them. If
- * they are in use already, they are saved at once.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
  * The names below are for Waze 5.29.5.0.
  */
 @SuppressWarnings("unused")
-public final class ThemePackSaveButton {
+public final class ThemePackStoreButton {
     private static final String TAG = ThemePacks.TAG;
     private static final String STORE = "Store pack";
 
     private static WeakReference<FrameLayout> currentView = new WeakReference<>(null);
     private static WeakReference<Object> currentFragment = new WeakReference<>(null);
-
-    /** The button, to show what a tap on it does. */
-    private static WeakReference<TextView> currentButton = new WeakReference<>(null);
-
-    /** The items that were selected on one page, by one or more taps on its button. */
-    private static String[] collected;
-    private static String collectedPage;
-    /** Whether some of them are in use, but not saved. */
-    private static boolean unsaved;
-    /** Whether to save the next selection instead of using it. Read on the thread of the page. */
-    private static volatile boolean waiting;
 
     /** Returns the name of the pack that the page shows, and its items. Null if there is none. */
     private static final String READ_PACK = "(function () {\n"
@@ -100,7 +84,7 @@ public final class ThemePackSaveButton {
     private static WeakReference<TextView> storeButton = new WeakReference<>(null);
     private static boolean storing;
 
-    private ThemePackSaveButton() {
+    private ThemePackStoreButton() {
     }
 
     /** Called by the patch with the view that shows the theme pages, when Waze creates it. */
@@ -108,35 +92,29 @@ public final class ThemePackSaveButton {
         try {
             currentView = new WeakReference<>(webView);
             currentFragment = new WeakReference<>(fragment);
-            collected = null;
-            unsaved = false;
-            waiting = false;
 
             storing = false;
 
             Context context = webView.getContext();
-            LinearLayout buttons = new LinearLayout(context);
-            TextView store = button(context, buttons, view -> store());
-            store.setText(STORE);
-            storeButton = new WeakReference<>(store);
-            currentButton = new WeakReference<>(button(context, buttons, view -> onClick()));
-            setWaiting(false);
-            // Keeps the buttons above the page, also if Waze adds the page later.
-            buttons.setElevation(dp(context, 6));
+            TextView button = button(context);
+            storeButton = new WeakReference<>(button);
+            // Keeps the button above the page, also if Waze adds the page later.
+            button.setElevation(dp(context, 6));
 
             FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.END);
-            int margin = dp(context, 8);
+            int margin = dp(context, 12);
             layout.setMargins(margin, margin, margin, margin);
-            webView.addView(buttons, layout);
+            webView.addView(button, layout);
         } catch (Throwable t) {
-            Log.e(TAG, "Could not add the Save button", t);
+            Log.e(TAG, "could not add the Store pack button", t);
         }
     }
 
-    private static TextView button(Context context, LinearLayout parent, View.OnClickListener action) {
+    private static TextView button(Context context) {
         TextView button = new TextView(context);
+        button.setText(STORE);
         button.setTextColor(Color.WHITE);
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         button.setGravity(Gravity.CENTER);
@@ -146,11 +124,7 @@ public final class ThemePackSaveButton {
         shape.setColor(0xFF0075E3);
         shape.setCornerRadius(dp(context, 24));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null));
-        button.setOnClickListener(action);
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        layout.setMargins(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
-        parent.addView(button, layout);
+        button.setOnClickListener(view -> store());
         return button;
     }
 
@@ -196,83 +170,6 @@ public final class ThemePackSaveButton {
             if (button != null) button.setText(STORE);
             if (button == storeButton.get()) storing = false;
         });
-    }
-
-    /**
-     * Called by the patch with the request of the page to use or stop using items.
-     * Returns whether the items are saved instead, so Waze must ignore the request.
-     */
-    public static boolean onSelection(Object request) {
-        try {
-            if (request == null) return false;
-            List<?> actions = (List<?>) WazeTypes.call(request, "getActions");
-            if (actions == null) return false;
-            String[] keys = new String[ThemePacks.TYPES.length];
-            boolean any = false;
-            for (Object action : actions) {
-                if (!"SELECT".equals(((Enum<?>) WazeTypes.call(action, "getOperation")).name())) continue;
-                String key = (String) WazeTypes.call(action, "getAssetId");
-                if (key == null || key.isEmpty() || key.equals("EMPTY")) continue;
-                // CAR, MOOD and VOICE, in the order of ThemePacks.TYPES.
-                keys[((Enum<?>) WazeTypes.call(action, "getType")).ordinal()] = key;
-                any = true;
-            }
-            if (!any) return false;
-            boolean saveOnly = waiting;
-            waiting = false;
-            // A page can call Waze on another thread.
-            ThemePacks.onMainThread(() -> {
-                setWaiting(false);
-                collect(keys);
-                if (saveOnly) save();
-                else unsaved = true;
-            });
-            return saveOnly;
-        } catch (Throwable t) {
-            Log.e(TAG, "Could not read the selected items", t);
-            return false;
-        }
-    }
-
-    private static void onClick() {
-        if (waiting) {
-            setWaiting(false);
-        } else if (unsaved && collected != null && collectedPage.equals(page())) {
-            save();
-        } else {
-            setWaiting(true);
-            ThemePacks.toast("Select the items and tap the page's own button. "
-                    + "They will be saved, not applied.");
-        }
-    }
-
-    private static void setWaiting(boolean value) {
-        waiting = value;
-        TextView button = currentButton.get();
-        if (button != null) button.setText(value ? "Cancel save" : "Save");
-    }
-
-    /** Adds to the items that were selected on the same page before. */
-    private static void collect(String[] keys) {
-        String page = page();
-        String[] all = collected != null && collectedPage.equals(page)
-                ? collected.clone() : new String[keys.length];
-        for (int i = 0; i < keys.length; i++) {
-            if (keys[i] != null) all[i] = keys[i];
-        }
-        collected = all;
-        collectedPage = page;
-    }
-
-    private static void save() {
-        unsaved = false;
-        ThemePacks.save(title(), collected, null);
-    }
-
-    /** The address or the title changes if the page goes from one pack to another. */
-    private static String page() {
-        WebView webView = findWebView(currentView.get());
-        return title() + "\n" + (webView == null ? "" : webView.getUrl());
     }
 
     private static WebView findWebView(View view) {

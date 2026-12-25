@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Log;
 import android.widget.Toast;
@@ -280,7 +281,7 @@ public final class ThemePacks {
 
     static void save(String name, List<Request> requests, JSONObject page, Progress progress,
                      Runnable whenDone) {
-        toast("Saving the pack...");
+        toast("Storing \"" + name + "\"...");
         EXECUTOR.execute(() -> {
             try {
                 Saver saver = new Saver(name, requests, progress, whenDone);
@@ -305,6 +306,8 @@ public final class ThemePacks {
         private final JSONArray items = new JSONArray();
         private final List<String> missing = new ArrayList<>();
         private boolean answered;
+        private int started;
+        private long lastStatus;
 
         Saver(String name, List<Request> requests, Progress progress, Runnable whenDone) throws Exception {
             this.name = name;
@@ -349,6 +352,16 @@ public final class ThemePacks {
             }
         }
 
+        /** Small items follow each other quickly, so not every one is shown. */
+        private void showStatus(Request request) {
+            started++;
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastStatus < 1000) return;
+            lastStatus = now;
+            toast("Storing " + request.type + (request.title.isEmpty() ? "" : " \"" + request.title + "\"")
+                    + ", " + started + " of " + total);
+        }
+
         private void store(Request[] batch, Object result) {
             EXECUTOR.execute(() -> {
                 Object[] described = new Object[batch.length];
@@ -361,7 +374,9 @@ public final class ThemePacks {
                     Log.e(TAG, "Could not read the answer", t);
                 }
                 for (int i = 0; i < batch.length; i++) {
-                    if (batch[i] != null) store(batch[i], i, described[i]);
+                    if (batch[i] == null) continue;
+                    showStatus(batch[i]);
+                    store(batch[i], i, described[i]);
                 }
                 MAIN.post(this::next);
             });
@@ -420,17 +435,16 @@ public final class ThemePacks {
             } finally {
                 if (!kept) deleteFolder(pack.folder);
             }
-            String message = "Saved \"" + name + "\" (" + pack.contents() + ")";
+            // Android shows at most two lines of a toast.
+            String message = "Stored \"" + name + "\": " + pack.contents();
+            if (!missing.isEmpty()) message += ". Failed: " + missing.size();
             try {
                 exportToDownloads(pack);
-                message += " to " + DOWNLOAD_FOLDER;
             } catch (Exception e) {
                 Log.e(TAG, "Could not write to the Download folder", e);
-                message += " in Waze only. The file in " + DOWNLOAD_FOLDER + " could not be written";
+                message += ". No file in " + DOWNLOAD_FOLDER;
             }
-            if (missing.isEmpty()) return message;
-            return message + ". Not saved: " + (missing.size() > 3
-                    ? missing.size() + " items" : String.join(", ", missing));
+            return message;
         }
     }
 
@@ -833,10 +847,16 @@ public final class ThemePacks {
 
     // endregion
 
+    /** Only used on the main thread. */
+    private static Toast currentToast;
+
     static void toast(String text) {
         MAIN.post(() -> {
             try {
-                Toast.makeText(application(), text, Toast.LENGTH_LONG).show();
+                // Replaces the previous one, which would otherwise be shown to its end first.
+                if (currentToast != null) currentToast.cancel();
+                currentToast = Toast.makeText(application(), text, Toast.LENGTH_LONG);
+                currentToast.show();
             } catch (Throwable t) {
                 Log.e(TAG, text, t);
             }
@@ -847,10 +867,6 @@ public final class ThemePacks {
         Throwable cause = t instanceof java.lang.reflect.InvocationTargetException
                 && t.getCause() != null ? t.getCause() : t;
         return cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
-    }
-
-    static void onMainThread(Runnable action) {
-        MAIN.post(action);
     }
 
     @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})

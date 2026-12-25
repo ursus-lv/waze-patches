@@ -14,7 +14,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import org.w3c.dom.Element
 
 private const val PACKS_CLASS = "Lapp/template/extension/waze/ThemePacks;"
-private const val BUTTON_CLASS = "Lapp/template/extension/waze/ThemePackSaveButton;"
+private const val BUTTON_CLASS = "Lapp/template/extension/waze/ThemePackStoreButton;"
 private const val ACTIVITY = "app.template.extension.waze.ThemePacksActivity"
 
 private const val STRING = "Ljava/lang/String;"
@@ -67,16 +67,6 @@ internal object CreateThemeWebViewFingerprint : Fingerprint(
 )
 
 /**
- * Called when a theme page selects items.
- */
-internal object ThemeSelectionFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/copilot/presentation/CopilotMarketplaceViewModel;",
-    name = "t",
-    returnType = "V",
-    parameters = listOf("Lcom/waze/copilot/presentation/UpdateCoPilotSelectionRequest;"),
-)
-
-/**
  * Adds the page with the saved packs. It sets its own theme.
  */
 private val themePacksManifestPatch = patch {
@@ -97,7 +87,7 @@ private val themePacksManifestPatch = patch {
 val themePacksPatch = patch(
     name = "Save theme packs",
     description = "Adds a \"Store pack\" button to the theme pages, which saves every car, mood and " +
-        "voice of a pack to a file, and a \"Save\" button for the selected ones. The \"Saved packs\" page in \"Patch settings\" restores them " +
+        "voice of a pack to a file. The \"Saved packs\" page in \"Patch settings\" restores them " +
         "without a check of the location. Also applies \"Patch settings\".",
     default = true
 ) {
@@ -144,18 +134,5 @@ val themePacksPatch = patch(
                     "$BUTTON_CLASS->add(Landroid/widget/FrameLayout;$OBJECT)V"
             )
         }
-
-        // The items are not used if they are only saved.
-        ThemeSelectionFingerprint.method.addInstructions(
-            0,
-            """
-                invoke-static { p1 }, $BUTTON_CLASS->onSelection($OBJECT)Z
-                move-result v0
-                if-eqz v0, :original
-                return-void
-                :original
-                nop
-            """
-        )
     }
 }
