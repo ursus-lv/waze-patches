@@ -20,9 +20,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Settings of the patches, and the "Patch settings" page for them in Waze's own settings.
+ * Settings of the patches, and the "Ursus patch settings" page for them.
  *
- * The page is made of the same parts as Waze's other settings pages, so Waze shows and opens it.
+ * Waze's main menu opens the page. It is made of the same parts as Waze's other settings pages, so
+ * Waze shows and opens it.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
  * The names below are for Waze 5.29.5.0.
@@ -43,11 +44,14 @@ public final class PatchSettings {
     private static final String RESOURCE_PACKAGE = "com.waze";
 
     private static final String PAGE_ID = "morphe_patches";
-    /** The "About" row of Waze's settings. The page is added above it. */
-    private static final String ABOUT_ID = "about";
+    private static final String PAGE_TITLE = "Ursus patch settings";
+    /** Where Waze finds the page. */
+    private static final String PAGE_PATH = "settings_main." + PAGE_ID;
 
-    /** Any setting. s() returns its id. */
+    /** Any setting. s() returns its id and A(VISIBILITY) sets if its row is shown. */
     private static final String SETTING = "com.waze.settings.tree.f";
+    /** a() returns if the row of a setting is shown. */
+    private static final String VISIBILITY = "com.waze.settings.tree.c.c";
     /** A setting with children. i() returns them and B(List) sets them. */
     private static final String SETTING_GROUP = "com.waze.settings.tree.g";
     private static final String PAGE = "com.waze.settings.tree.d.o";
@@ -65,6 +69,18 @@ public final class PatchSettings {
     /** d(String) makes a text. */
     private static final String TEXTS = "com.waze.ui.ab.b";
 
+    /** l(page, origin, boolean) opens a page of Waze's settings. */
+    private static final String OPEN_SETTINGS = "com.waze.search.e.ae";
+    /** The icon of a row in the main menu. */
+    private static final String MENU_ICON = "com.waze.ab.a.a.a";
+    private static final String MENU_ICON_PROPERTIES = "com.waze.ab.a.s";
+    private static final String DP = "androidx.compose.ui.unit.Dp";
+    private static final String IMAGE = "com.waze.ui.aa.i";
+    /** An image from a resource. */
+    private static final String RESOURCE_IMAGE = "com.waze.ui.aa.b";
+    /** Function0, the type of a Kotlin lambda without parameters. */
+    private static final String FUNCTION0 = "g.h.a.a";
+
     private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
     /** A value of Waze's configuration. b() returns it and d(Object) changes it. */
     private static final String CONFIG_VALUE = "com.waze.config.f";
@@ -81,6 +97,9 @@ public final class PatchSettings {
     private static final String CALLBACK = "g.h.a.l";
     /** Turns the raw GPS location on or off, and saves the choice in Waze's configuration. */
     private static final String RAW_GPS_COMMAND = "##@rawgps";
+
+    private static Object menuIcon;
+    private static Object menuAction;
 
     /** The value that Waze was started with. */
     private static Boolean vehicleDropdownActive;
@@ -107,25 +126,107 @@ public final class PatchSettings {
         return vehicleDropdownActive;
     }
 
-    /** Called by the patch with the main page of Waze's settings, each time Waze creates it. */
+    /** Called by the patch for the text of the row in Waze's main menu. */
+    public static String menuTitle() {
+        return PAGE_TITLE;
+    }
+
+    /** Called by the patch for the icon of the row, with the icon of Waze's own settings. */
+    public static synchronized Object menuIcon(Object settingsIcon) {
+        if (menuIcon == null) {
+            try {
+                int id = drawable("ic_fill_tools_24px");
+                if (id == 0) throw new IllegalStateException("No icon");
+                Object image = Class.forName(RESOURCE_IMAGE).getConstructor(int.class)
+                        .newInstance(id);
+                // The last number tells which of the arguments are left out.
+                menuIcon = Class.forName(MENU_ICON)
+                        .getConstructor(Class.forName(IMAGE), Class.forName(MENU_ICON_PROPERTIES),
+                                Class.forName(DP), int.class)
+                        .newInstance(image, null, null, 6);
+            } catch (Throwable t) {
+                Log.e(TAG, "Could not create the menu icon", t);
+                menuIcon = settingsIcon;
+            }
+        }
+        return menuIcon;
+    }
+
+    /** Called by the patch for the tap action of the row. */
+    public static synchronized Object menuAction() throws ClassNotFoundException {
+        // The same object is returned each time, so that Compose does not see a change.
+        if (menuAction == null) {
+            Class<?> function = Class.forName(FUNCTION0);
+            menuAction = Proxy.newProxyInstance(function.getClassLoader(), new Class<?>[]{function},
+                    (proxy, method, args) -> {
+                        switch (method.getName()) {
+                            case "invoke":
+                                openPage();
+                                return WazeTypes.unit();
+                            case "equals":
+                                return proxy == args[0];
+                            case "hashCode":
+                                return System.identityHashCode(proxy);
+                            case "toString":
+                                return "PatchSettingsMenuAction";
+                            default:
+                                return null;
+                        }
+                    });
+        }
+        return menuAction;
+    }
+
+    private static void openPage() {
+        try {
+            Class.forName(OPEN_SETTINGS).getMethod("l", String.class, String.class, boolean.class)
+                    .invoke(null, PAGE_PATH, "MAP", false);
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not open the settings page", t);
+        }
+    }
+
+    /**
+     * Called by the patch with the main page of Waze's settings, each time Waze creates it.
+     *
+     * Waze only opens pages that are in its settings, so the page is added there without a row.
+     */
     public static void addPage(Object mainPage) {
         ThemePacksActivity.wazeIsRunning = true;
         try {
             Class<?> group = Class.forName(SETTING_GROUP);
             Method id = Class.forName(SETTING).getMethod("s");
             List<Object> settings = new ArrayList<>((List<?>) group.getMethod("i").invoke(mainPage));
-
-            int position = settings.size();
-            for (int i = 0; i < settings.size(); i++) {
-                Object settingId = id.invoke(settings.get(i));
-                if (PAGE_ID.equals(settingId)) return;
-                if (ABOUT_ID.equals(settingId)) position = i;
+            for (Object setting : settings) {
+                if (PAGE_ID.equals(id.invoke(setting))) return;
             }
-            settings.add(position, createPage());
+
+            Object page = createPage();
+            Class<?> visibility = Class.forName(VISIBILITY);
+            Class.forName(SETTING).getMethod("A", visibility).invoke(page, hidden(visibility));
+            settings.add(page);
             group.getMethod("B", List.class).invoke(mainPage, settings);
         } catch (Throwable t) {
             Log.e(TAG, "Could not add the settings page", t);
         }
+    }
+
+    private static Object hidden(Class<?> visibility) {
+        return Proxy.newProxyInstance(visibility.getClassLoader(), new Class<?>[]{visibility},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "a":
+                            return false;
+                        case "equals":
+                            return proxy == args[0];
+                        case "hashCode":
+                            return System.identityHashCode(proxy);
+                        case "toString":
+                            return "Hidden";
+                        default:
+                            return null;
+                    }
+                });
     }
 
     private static Object createPage() throws Exception {
@@ -185,7 +286,7 @@ public final class PatchSettings {
         Object pageType = ((Object[]) type.getMethod("values").invoke(null))[0];
         return Class.forName(PAGE)
                 .getConstructor(String.class, String.class, text, Class.forName(ICON), type, List.class)
-                .newInstance(PAGE_ID, null, text("Patch settings"), icon("setting_icon_general"),
+                .newInstance(PAGE_ID, null, text(PAGE_TITLE), icon("setting_icon_general"),
                         pageType, settings);
     }
 
@@ -213,11 +314,14 @@ public final class PatchSettings {
         return Class.forName(TEXTS).getMethod("d", String.class).invoke(null, value);
     }
 
-    @SuppressLint("DiscouragedApi")
     private static Object icon(String name) throws Exception {
-        // 0, for an icon that is not found, means no icon to Waze as well.
-        int id = application().getResources().getIdentifier(name, "drawable", RESOURCE_PACKAGE);
-        return Class.forName(ICONS).getMethod("i", Integer.class).invoke(null, id);
+        return Class.forName(ICONS).getMethod("i", Integer.class).invoke(null, drawable(name));
+    }
+
+    /** Returns 0 for a drawable that is not found, which means no icon to Waze's settings as well. */
+    @SuppressLint("DiscouragedApi")
+    private static int drawable(String name) throws Exception {
+        return application().getResources().getIdentifier(name, "drawable", RESOURCE_PACKAGE);
     }
 
     private static final class VehicleDropdownHandler implements InvocationHandler {

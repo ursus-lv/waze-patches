@@ -14,7 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** A page of texts and buttons that is opened from the "Patch settings" page. */
+/** A page of texts and buttons that is opened from the "Ursus patch settings" page. */
 abstract class PatchPageActivity extends Activity {
     LinearLayout content;
 

@@ -24,7 +24,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 
-/** Lists the saved theme packs. Opened from the "Patch settings" page. */
+/** Lists the saved theme packs. Opened from the "Ursus patch settings" page. */
 public final class ThemePacksActivity extends PatchPageActivity {
     private static final String TAG = ThemePacks.TAG;
     private static final int OPEN_FILE = 1;

@@ -8,7 +8,7 @@ import android.widget.LinearLayout;
 
 import app.template.extension.waze.MapStyles.Theme;
 
-/** Exports and imports the colors, widths and labels of the map. Opened from the "Patch settings" page. */
+/** Exports and imports the colors, widths and labels of the map. Opened from the "Ursus patch settings" page. */
 public final class MapStylesActivity extends PatchPageActivity {
     private static final int IMPORT = 1;
     private static final int EXPORT = 2;

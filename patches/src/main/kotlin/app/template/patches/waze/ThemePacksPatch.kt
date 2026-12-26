@@ -87,7 +87,7 @@ private val themePacksManifestPatch = patch {
 val themePacksPatch = patch(
     name = "Save theme packs",
     description = "Adds a \"Store pack\" button to the theme pages, which saves every car, mood and " +
-        "voice of a pack to a file. The \"Saved packs\" page in \"Patch settings\" restores them " +
+        "voice of a pack to a file. The \"Saved packs\" page in \"Ursus patch settings\" restores them " +
         "without a check of the location. Also applies \"Patch settings\".",
     default = true
 ) {
