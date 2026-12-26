@@ -2,7 +2,6 @@ package app.template.extension.waze;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Typeface;
@@ -54,8 +53,6 @@ public final class MapControls {
     /** The default, which Waze's settings also call "Auto". */
     private static final int AUTO = 1;
 
-    private static final String ARROW = "ridecard_driveto_button_arrow";
-
     private static final int COMPASS_DP = 56;
     /** The space that Waze leaves between buttons. */
     private static final int SPACE_DP = 8;
@@ -65,7 +62,7 @@ public final class MapControls {
     /** Same as Waze's vehicle dropdown. */
     private static final int HEIGHT_DP = 36;
     private static final int SIDE_DP = 5;
-    private static final int ICON_DP = 30;
+    private static final int ICON_DP = 32;
     private static final int TEXT_DP = 18;
     /** Same as the other map buttons. */
     private static final int SHADOW_DP = 3;
@@ -218,7 +215,6 @@ public final class MapControls {
                 for (String vehicle : new String[]{"PRIVATE", "TAXI", "MOTORCYCLE"}) {
                     resource(iconName(vehicle), "drawable");
                 }
-                resource(ARROW, "drawable");
                 text("VEHICLE_TYPE");
             }
             if (viewFlow != null) {
@@ -308,7 +304,6 @@ public final class MapControls {
     private static final class Controls extends LinearLayout {
         // Null if not shown.
         private ImageView vehicleIcon;
-        private ImageView arrow;
         private TextView viewName;
 
         Controls(Context context, boolean vehicleShown, boolean viewShown) throws Exception {
@@ -319,14 +314,8 @@ public final class MapControls {
 
             if (vehicleShown) {
                 vehicleIcon = new ImageView(context);
-                arrow = new ImageView(context);
-                arrow.setImageResource(resource(ARROW, "drawable"));
-                FrameLayout pill = addPill(view -> openVehicleChoice());
-                pill.addView(vehicleIcon, new FrameLayout.LayoutParams(
-                        dp(ICON_DP), dp(ICON_DP), Gravity.START | Gravity.CENTER_VERTICAL));
-                pill.addView(arrow, new FrameLayout.LayoutParams(
-                        LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
-                        Gravity.END | Gravity.CENTER_VERTICAL));
+                addPill(view -> openVehicleChoice()).addView(vehicleIcon, new FrameLayout.LayoutParams(
+                        dp(ICON_DP), dp(ICON_DP), Gravity.CENTER));
             }
             if (viewShown) {
                 viewName = new TextView(context);
@@ -362,7 +351,6 @@ public final class MapControls {
             try {
                 if (vehicleIcon != null) {
                     vehicleIcon.setImageResource(resource(iconName(vehicle), "drawable"));
-                    arrow.setImageTintList(ColorStateList.valueOf(foreground));
                     colorPill(vehicleIcon, background, text("VEHICLE_TYPE"));
                 }
                 if (viewName != null) {

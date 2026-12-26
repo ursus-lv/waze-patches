@@ -102,8 +102,8 @@ private fun Method.marketplaceIndex(): Int {
 val patchSettingsPatch = patch(
     name = "Patch settings",
     description = "Adds \"Ursus patch settings\" to the main menu of Waze, with switches for " +
-        "the vehicle selection, the 2D/3D button, the raw GPS location, the Copilot marketplace and " +
-        "Waze's debug tools, and a link to Waze's hidden developer settings. " +
+        "the vehicle selection, the 2D/3D button, the Sidekicks marketplace, the raw " +
+        "GPS location, debug logging and Waze's debug tools, and a link to Waze's hidden developer settings. " +
         "Also applies \"Vehicle icon dropdown\".",
     default = true
 ) {

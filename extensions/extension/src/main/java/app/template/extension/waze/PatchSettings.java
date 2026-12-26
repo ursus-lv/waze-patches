@@ -11,6 +11,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 
@@ -18,7 +20,6 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +44,7 @@ public final class PatchSettings {
     private static final String MARKETPLACE = "copilot_marketplace";
     private static final String RAW_GPS = "raw_gps";
     private static final String DEBUG_TOOLS = "debug_tools";
+    private static final String DEBUG_LOGGING = "debug_logging";
     private static final String DEVELOPER_SETTINGS = "morphe_developer_settings";
     private static final String THEME_PACKS = "morphe_theme_packs";
     private static final String MAP_STYLES = "morphe_map_styles";
@@ -89,11 +91,17 @@ public final class PatchSettings {
     private static final String FUNCTION0 = "g.h.a.a";
 
     private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
-    /** A value of Waze's configuration. b() returns it and d(Object) changes it. */
+    /** A value of Waze's configuration. b() returns it. */
     private static final String CONFIG_VALUE = "com.waze.config.f";
     private static final String RAW_GPS_CONFIG = "CONFIG_VALUE_GPS_SHOW_RAW_GPS";
-    /** Also changed by the search command ##@debugtools. */
+    /** Changed by the search command ##@debugtools. */
     private static final String DEBUG_TOOLS_CONFIG = "CONFIG_VALUE_REALTIME_DEBUG_TOOLS_ENABLED";
+    /** The name of that command without ##@, which Waze's server can change. */
+    private static final String DEBUG_TOOLS_COMMAND_CONFIG = "CONFIG_VALUE_TECH_CODE_DEBUG_TOOLS";
+    /** 0 is debug, 1 info, 2 warning, 3 error. */
+    private static final String LOG_LEVEL_CONFIG = "CONFIG_VALUE_GENERAL_LOG_LEVEL";
+    /** The level from which on Waze logs so little that the command below turns logging on. */
+    private static final long LOG_LEVEL_WARNING = 2;
     /**
      * Waze's list of internal settings. The search command ##@config only opens it if the debug
      * tools are on, but the activity itself does not check that. Its name is not minified.
@@ -104,6 +112,9 @@ public final class PatchSettings {
     private static final String CALLBACK = "g.h.a.l";
     /** Turns the raw GPS location on or off, and saves the choice in Waze's configuration. */
     private static final String RAW_GPS_COMMAND = "##@rawgps";
+    /** Turns debug logging on or off. Waze does that half a second after the command. */
+    private static final String DEBUG_LOGGING_COMMAND = "2##2";
+    private static final long DEBUG_LOGGING_DELAY_MS = 1500;
 
     private static Object menuIcon;
     private static Object menuAction;
@@ -259,40 +270,7 @@ public final class PatchSettings {
     }
 
     private static Object createPage() throws Exception {
-        Class<?> text = Class.forName(TEXT);
-        Class<?> handler = Class.forName(SWITCH_HANDLER);
-
-        List<Object> settings = new ArrayList<>(Arrays.asList(
-                restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection always shown"),
-                description(VEHICLE_DROPDOWN,
-                        "Shows the vehicle selection under the compass, also during a drive. When "
-                                + "off, Waze shows its own dropdown. A change needs a restart of "
-                                + "Waze.")));
-        if (MapControls.hasMapView()) {
-            settings.add(restartSwitch(MAP_VIEW, "2D/3D button"));
-            settings.add(description(MAP_VIEW,
-                    "Shows the button for the map view under the compass. A change needs a restart "
-                            + "of Waze."));
-        }
-
-        Object rawGps = Class.forName(SWITCH)
-                .getConstructor(String.class, String.class, String.class, handler)
-                .newInstance(RAW_GPS, "Raw GPS location", null,
-                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
-                                new RawGpsHandler()));
-        Object rawGpsDescription = Class.forName(DESCRIPTION)
-                .getConstructor(String.class, text, boolean.class)
-                .newInstance(RAW_GPS + "_description", text(
-                        "Also shows on the map where the GPS places you, before Waze moves you onto "
-                                + "the road. Same as typing " + RAW_GPS_COMMAND + " in the search."),
-                        false);
-
-        settings.add(rawGps);
-        settings.add(rawGpsDescription);
-        settings.add(restartSwitch(MARKETPLACE, "Copilot marketplace"));
-        settings.add(description(MARKETPLACE,
-                "Shows the marketplace in Waze's main menu, also when Waze's server turns it off. "
-                        + "A change needs a restart of Waze."));
+        List<Object> settings = new ArrayList<>();
         if (hasActivity(MapStylesActivity.class)) {
             settings.add(activityRow(MAP_STYLES, "Map Styles Editor",
                     icon("map_scheme_default"), MapStylesActivity.class));
@@ -302,39 +280,65 @@ public final class PatchSettings {
                     textColoredIcon("icon_outline_themes_24px"), ThemePacksActivity.class));
         }
 
-        settings.add(Class.forName(SWITCH)
-                .getConstructor(String.class, String.class, String.class, handler)
-                .newInstance(DEBUG_TOOLS, "Debug tools", null,
-                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
-                                new DebugToolsHandler())));
+        settings.add(restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection always shown"));
+        settings.add(description(VEHICLE_DROPDOWN,
+                "Shows the vehicle selection under the compass, also during a drive. When off, Waze "
+                        + "shows its own dropdown. A change needs a restart of Waze."));
+        if (MapControls.hasMapView()) {
+            settings.add(restartSwitch(MAP_VIEW, "2D/3D button"));
+            settings.add(description(MAP_VIEW,
+                    "Shows the button for the map view under the compass. A change needs a restart "
+                            + "of Waze."));
+        }
+        settings.add(restartSwitch(MARKETPLACE, "Sidekicks Marketplace"));
+        settings.add(description(MARKETPLACE,
+                "Shows \"Pick a sidekick\" in Waze's main menu, also when Waze's server turns it "
+                        + "off. A change needs a restart of Waze."));
+
+        settings.add(switchRow(RAW_GPS, "Raw GPS location", new CommandSwitchHandler(
+                () -> isConfigOn(RAW_GPS_CONFIG), () -> RAW_GPS_COMMAND, 0)));
+        settings.add(description(RAW_GPS,
+                "Also shows on the map where the GPS places you, before Waze moves you onto the "
+                        + "road. Same as typing " + RAW_GPS_COMMAND + " in the search."));
+        settings.add(switchRow(DEBUG_LOGGING, "Debug logging", new CommandSwitchHandler(
+                () -> (Long) configValue(LOG_LEVEL_CONFIG) < LOG_LEVEL_WARNING,
+                () -> DEBUG_LOGGING_COMMAND, DEBUG_LOGGING_DELAY_MS)));
+        settings.add(description(DEBUG_LOGGING,
+                "Lets Waze write more to its log, and record a GPS track to a file. Same as typing "
+                        + DEBUG_LOGGING_COMMAND + " in the search."));
+        settings.add(switchRow(DEBUG_TOOLS, "Debug tools", new CommandSwitchHandler(
+                () -> isConfigOn(DEBUG_TOOLS_CONFIG), PatchSettings::debugToolsCommand, 0)));
         settings.add(activityRow(DEVELOPER_SETTINGS, "Developer settings",
                 icon("setting_icon_general"),
                 Class.forName(DEVELOPER_SETTINGS_ACTIVITY)));
-        settings.add(Class.forName(DESCRIPTION)
-                .getConstructor(String.class, text, boolean.class)
-                .newInstance(DEVELOPER_SETTINGS + "_description", text(
-                        "Debug tools adds Waze's own debug items. Developer settings opens Waze's "
-                                + "list of internal settings, also when debug tools are off. A wrong "
-                                + "value there can break Waze."), false));
+        settings.add(description(DEVELOPER_SETTINGS,
+                "Debug tools adds Waze's own debug items. Developer settings opens Waze's list of "
+                        + "internal settings, also when debug tools are off. A wrong value there can "
+                        + "break Waze."));
 
         // The type of a page is the first constant. Waze passes no name for its statistics on its
         // own test page either, and then does not report that the page is used.
         Class<?> type = Class.forName(SETTING_TYPE);
         Object pageType = ((Object[]) type.getMethod("values").invoke(null))[0];
         return Class.forName(PAGE)
-                .getConstructor(String.class, String.class, text, Class.forName(ICON), type, List.class)
+                .getConstructor(String.class, String.class, Class.forName(TEXT), Class.forName(ICON),
+                        type, List.class)
                 .newInstance(PAGE_ID, null, text(PAGE_TITLE), icon("setting_icon_general"),
                         pageType, settings);
     }
 
     /** A switch for a value that Waze only reads when it starts. */
     private static Object restartSwitch(String key, String title) throws Exception {
+        return switchRow(key, title, new RestartSwitchHandler(key));
+    }
+
+    private static Object switchRow(String id, String title, InvocationHandler action)
+            throws Exception {
         Class<?> handler = Class.forName(SWITCH_HANDLER);
         return Class.forName(SWITCH)
                 .getConstructor(String.class, String.class, String.class, handler)
-                .newInstance(key, title, null,
-                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
-                                new RestartSwitchHandler(key)));
+                .newInstance(id, title, null, Proxy.newProxyInstance(
+                        handler.getClassLoader(), new Class<?>[]{handler}, action));
     }
 
     private static Object description(String id, String value) throws Exception {
@@ -441,39 +445,33 @@ public final class PatchSettings {
         }
     }
 
-    private static final class DebugToolsHandler implements InvocationHandler {
-        @Override
-        public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
-            switch (method.getName()) {
-                case "Q":
-                    return isConfigOn(DEBUG_TOOLS_CONFIG);
-                case "S":
-                    return true;
-                case "R":
-                    Class.forName(CONFIG_VALUE).getMethod("d", Object.class)
-                            .invoke(config(DEBUG_TOOLS_CONFIG), args[1]);
-                    return null;
-                case "equals":
-                    return proxy == args[0];
-                case "hashCode":
-                    return System.identityHashCode(proxy);
-                case "toString":
-                    return "DebugToolsHandler";
-                default:
-                    return null;
-            }
-        }
+    private interface Value<T> {
+        T get() throws Exception;
     }
 
-    private static final class RawGpsHandler implements InvocationHandler {
+    /**
+     * Runs a search command that turns something on or off. The command is used instead of a change
+     * to the configuration, because it shows Waze's own message and also changes what is running.
+     */
+    private static final class CommandSwitchHandler implements InvocationHandler {
+        private final Value<Boolean> current;
+        private final Value<String> command;
+        /** How long Waze needs after the command. */
+        private final long delay;
         /** The value that Waze has not confirmed yet, or null. Only used on the main thread. */
         private Boolean requested;
 
+        CommandSwitchHandler(Value<Boolean> current, Value<String> command, long delay) {
+            this.current = current;
+            this.command = command;
+            this.delay = delay;
+        }
+
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
             switch (method.getName()) {
                 case "Q":
-                    return requested != null ? requested : isRawGpsShown();
+                    return requested != null ? requested : current.get();
                 case "S":
                     return true;
                 case "R":
@@ -484,47 +482,53 @@ public final class PatchSettings {
                 case "hashCode":
                     return System.identityHashCode(proxy);
                 case "toString":
-                    return "RawGpsHandler";
+                    return "CommandSwitchHandler";
                 default:
                     return null;
             }
         }
 
-        private void set(boolean shown) throws Exception {
+        private void set(boolean enabled) throws Exception {
             boolean isRunning = requested != null;
-            if (shown == (isRunning ? requested : isRawGpsShown())) return;
-            requested = shown;
+            if (enabled == (isRunning ? requested : current.get())) return;
+            requested = enabled;
             if (!isRunning) runCommand(true);
         }
 
-        /**
-         * The command is used instead of a change to the configuration, because Waze's map only
-         * reads that when Waze starts.
-         */
         private void runCommand(boolean canRetry) throws Exception {
             try {
-                runSearchCommand(RAW_GPS_COMMAND, () -> {
-                    try {
-                        // The switch was used again in the meantime, or the configuration was
-                        // changed without the map. The command then has to run a second time.
-                        if (canRetry && isRawGpsShown() != requested) {
-                            runCommand(false);
-                            return;
-                        }
-                    } catch (Throwable t) {
-                        Log.e(TAG, "Could not check the raw GPS location", t);
+                runSearchCommand(command.get(), () -> {
+                    if (delay == 0) {
+                        check(canRetry);
+                    } else {
+                        new Handler(Looper.getMainLooper())
+                                .postDelayed(() -> check(canRetry), delay);
                     }
-                    requested = null;
                 });
             } catch (Exception e) {
                 requested = null;
                 throw e;
             }
         }
+
+        private void check(boolean canRetry) {
+            try {
+                // The switch was used again in the meantime, or the configuration was changed
+                // without the command. The command then has to run a second time.
+                if (canRetry && !current.get().equals(requested)) {
+                    runCommand(false);
+                    return;
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "Could not check the switch", t);
+            }
+            requested = null;
+        }
     }
 
-    private static boolean isRawGpsShown() throws Exception {
-        return isConfigOn(RAW_GPS_CONFIG);
+    private static String debugToolsCommand() throws Exception {
+        String name = (String) configValue(DEBUG_TOOLS_COMMAND_CONFIG);
+        return "##@" + (name == null || name.isEmpty() ? "debugtools" : name);
     }
 
     private static Object config(String name) throws Exception {
@@ -532,7 +536,11 @@ public final class PatchSettings {
     }
 
     private static boolean isConfigOn(String name) throws Exception {
-        return (Boolean) Class.forName(CONFIG_VALUE).getMethod("b").invoke(config(name));
+        return (Boolean) configValue(name);
+    }
+
+    private static Object configValue(String name) throws Exception {
+        return Class.forName(CONFIG_VALUE).getMethod("b").invoke(config(name));
     }
 
     /** Waze calls back on the main thread. */
