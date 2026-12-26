@@ -19,8 +19,8 @@ private const val WAZE_PACKAGE = "com.waze"
 /** SHA-1 of the certificate that Waze signs its app with, from the unmodified APK. */
 private const val WAZE_CERTIFICATE_SHA1 = "35b438fe1bc69d975dc8702dc16ab69ebf65f26f"
 
-/** Package name of MicroG RE. */
-private const val MICROG_PACKAGE = "app.revanced.android.gms"
+/** Package names of Morphe's MicroG: since version 8.0.0, and before it. */
+private val MICROG_PACKAGES = listOf("app.morphe.android.gms", "app.revanced.android.gms")
 
 private const val EVENT_CLASS = "Lcom/waze/uid/c/ah;"
 private const val SEND_EVENT = "Lcom/waze/uid/b/m;->w($EVENT_CLASS)V"
@@ -45,7 +45,7 @@ internal object StartGoogleSignInFingerprint : Fingerprint(
 )
 
 /**
- * Lets Waze find MicroG RE, and tells MicroG RE which app and certificate to sign in for.
+ * Lets Waze find MicroG, and tells MicroG which app and certificate to sign in for.
  */
 private val googleSignInManifestPatch = patch {
     execute {
@@ -56,22 +56,24 @@ private val googleSignInManifestPatch = patch {
                     manifest.documentElement.insertBefore(it, application)
                 }
 
-            queries.appendChild(
-                manifest.createElement("package").apply {
-                    setAttribute("android:name", MICROG_PACKAGE)
-                }
-            )
-
-            mapOf(
-                "SPOOFED_PACKAGE_NAME" to WAZE_PACKAGE,
-                "SPOOFED_PACKAGE_SIGNATURE" to WAZE_CERTIFICATE_SHA1,
-            ).forEach { (name, value) ->
-                application.appendChild(
-                    manifest.createElement("meta-data").apply {
-                        setAttribute("android:name", "$MICROG_PACKAGE.$name")
-                        setAttribute("android:value", value)
+            MICROG_PACKAGES.forEach { microgPackage ->
+                queries.appendChild(
+                    manifest.createElement("package").apply {
+                        setAttribute("android:name", microgPackage)
                     }
                 )
+
+                mapOf(
+                    "SPOOFED_PACKAGE_NAME" to WAZE_PACKAGE,
+                    "SPOOFED_PACKAGE_SIGNATURE" to WAZE_CERTIFICATE_SHA1,
+                ).forEach { (name, value) ->
+                    application.appendChild(
+                        manifest.createElement("meta-data").apply {
+                            setAttribute("android:name", "$microgPackage.$name")
+                            setAttribute("android:value", value)
+                        }
+                    )
+                }
             }
         }
     }
@@ -81,7 +83,7 @@ private val googleSignInManifestPatch = patch {
 val googleSignInPatch = patch(
     name = "Google sign-in with MicroG RE",
     description = "Makes signing in with a Google account possible in the patched app. " +
-        "MicroG RE must be installed.",
+        "Morphe's MicroG (MicroG RE) must be installed.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)

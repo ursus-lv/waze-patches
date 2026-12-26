@@ -32,8 +32,10 @@ import java.lang.reflect.Constructor;
 public final class GoogleSignIn {
     private static final String TAG = "GoogleSignIn";
 
-    private static final String MICROG_PACKAGE = "app.revanced.android.gms";
-    private static final String SIGN_IN_ACTION = MICROG_PACKAGE + ".auth.GOOGLE_SIGN_IN";
+    /** Package names of Morphe's MicroG: since version 8.0.0, and before it. */
+    private static final String[] MICROG_PACKAGES = {
+            "app.morphe.android.gms", "app.revanced.android.gms"
+    };
 
     /** Base class of the sign-in flow's controllers. t() returns the services of the flow. */
     private static final String CONTROLLER = "com.waze.uid.b.m";
@@ -59,11 +61,11 @@ public final class GoogleSignIn {
             Object sharedUi = Class.forName(SHARED_UI).getMethod("k").invoke(null);
             Context context = (Context) Class.forName(SHARED_UI).getMethod("a").invoke(sharedUi);
 
-            Intent intent = new Intent(SIGN_IN_ACTION).setPackage(MICROG_PACKAGE);
-            if (intent.resolveActivity(context.getPackageManager()) == null) {
-                Log.w(TAG, "MicroG RE is not installed");
+            Intent intent = signInIntent(context);
+            if (intent == null) {
+                Log.w(TAG, "MicroG is not installed");
                 new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(context,
-                        "Install MicroG RE to sign in with Google", Toast.LENGTH_LONG).show());
+                        "Install Morphe MicroG to sign in with Google", Toast.LENGTH_LONG).show());
                 return originalEvent;
             }
             intent.putExtra("config", signInConfiguration(context.getPackageName()));
@@ -78,6 +80,16 @@ public final class GoogleSignIn {
             Log.e(TAG, "Could not start sign-in with MicroG RE", t);
             return originalEvent;
         }
+    }
+
+    /** Opens the sign-in screen of the newest MicroG that is installed. Null if there is none. */
+    private static Intent signInIntent(Context context) {
+        for (String microgPackage : MICROG_PACKAGES) {
+            Intent intent = new Intent(microgPackage + ".auth.GOOGLE_SIGN_IN")
+                    .setPackage(microgPackage);
+            if (intent.resolveActivity(context.getPackageManager()) != null) return intent;
+        }
+        return null;
     }
 
     /** The same request that Waze makes to Google Play Services. */
