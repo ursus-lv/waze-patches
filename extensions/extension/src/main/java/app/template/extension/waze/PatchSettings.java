@@ -43,11 +43,11 @@ public final class PatchSettings {
     private static final String MAP_VIEW = "map_view_button";
     private static final String MARKETPLACE = "copilot_marketplace";
     private static final String RAW_GPS = "raw_gps";
-    private static final String DEBUG_TOOLS = "debug_tools";
     private static final String DEBUG_LOGGING = "debug_logging";
     private static final String DEVELOPER_SETTINGS = "morphe_developer_settings";
     private static final String THEME_PACKS = "morphe_theme_packs";
     private static final String MAP_STYLES = "morphe_map_styles";
+    private static final String GAP = "morphe_gap";
 
     /** Name of the resource package, which stays the same if the app's package name is changed. */
     private static final String RESOURCE_PACKAGE = "com.waze";
@@ -94,10 +94,6 @@ public final class PatchSettings {
     /** A value of Waze's configuration. b() returns it. */
     private static final String CONFIG_VALUE = "com.waze.config.f";
     private static final String RAW_GPS_CONFIG = "CONFIG_VALUE_GPS_SHOW_RAW_GPS";
-    /** Changed by the search command ##@debugtools. */
-    private static final String DEBUG_TOOLS_CONFIG = "CONFIG_VALUE_REALTIME_DEBUG_TOOLS_ENABLED";
-    /** The name of that command without ##@, which Waze's server can change. */
-    private static final String DEBUG_TOOLS_COMMAND_CONFIG = "CONFIG_VALUE_TECH_CODE_DEBUG_TOOLS";
     /** 0 is debug, 1 info, 2 warning, 3 error. */
     private static final String LOG_LEVEL_CONFIG = "CONFIG_VALUE_GENERAL_LOG_LEVEL";
     /** The level from which on Waze logs so little that the command below turns logging on. */
@@ -280,7 +276,10 @@ public final class PatchSettings {
                     textColoredIcon("icon_outline_themes_24px"), ThemePacksActivity.class));
         }
 
-        settings.add(restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection always shown"));
+        // An empty text leaves a gap between the pages above and the switches below.
+        if (!settings.isEmpty()) settings.add(description(GAP, ""));
+
+        settings.add(restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection button"));
         settings.add(description(VEHICLE_DROPDOWN,
                 "Shows the vehicle selection under the compass, also during a drive. When off, Waze "
                         + "shows its own dropdown. A change needs a restart of Waze."));
@@ -306,15 +305,11 @@ public final class PatchSettings {
         settings.add(description(DEBUG_LOGGING,
                 "Lets Waze write more to its log, and record a GPS track to a file. Same as typing "
                         + DEBUG_LOGGING_COMMAND + " in the search."));
-        settings.add(switchRow(DEBUG_TOOLS, "Debug tools", new CommandSwitchHandler(
-                () -> isConfigOn(DEBUG_TOOLS_CONFIG), PatchSettings::debugToolsCommand, 0)));
         settings.add(activityRow(DEVELOPER_SETTINGS, "Developer settings",
                 icon("setting_icon_general"),
                 Class.forName(DEVELOPER_SETTINGS_ACTIVITY)));
         settings.add(description(DEVELOPER_SETTINGS,
-                "Debug tools adds Waze's own debug items. Developer settings opens Waze's list of "
-                        + "internal settings, also when debug tools are off. A wrong value there can "
-                        + "break Waze."));
+                "Opens Waze's list of internal settings. A wrong value there can break Waze."));
 
         // The type of a page is the first constant. Waze passes no name for its statistics on its
         // own test page either, and then does not report that the page is used.
@@ -524,11 +519,6 @@ public final class PatchSettings {
             }
             requested = null;
         }
-    }
-
-    private static String debugToolsCommand() throws Exception {
-        String name = (String) configValue(DEBUG_TOOLS_COMMAND_CONFIG);
-        return "##@" + (name == null || name.isEmpty() ? "debugtools" : name);
     }
 
     private static Object config(String name) throws Exception {
