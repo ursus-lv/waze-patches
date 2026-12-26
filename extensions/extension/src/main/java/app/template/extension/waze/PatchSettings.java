@@ -47,6 +47,7 @@ public final class PatchSettings {
     private static final String DEVELOPER_SETTINGS = "morphe_developer_settings";
     private static final String THEME_PACKS = "morphe_theme_packs";
     private static final String MAP_STYLES = "morphe_map_styles";
+    private static final String AUDIO_APPS = "morphe_audio_apps";
     private static final String GAP = "morphe_gap";
 
     /** Name of the resource package, which stays the same if the app's package name is changed. */
@@ -274,6 +275,11 @@ public final class PatchSettings {
         if (hasActivity(ThemePacksActivity.class)) {
             settings.add(activityRow(THEME_PACKS, "Themes Customization",
                     textColoredIcon("icon_outline_themes_24px"), ThemePacksActivity.class));
+        }
+
+        if (hasActivity(AudioAppsActivity.class)) {
+            settings.add(activityRow(AUDIO_APPS, "Audio Apps",
+                    textColoredIcon("ic_outline_audio_player_24px"), AudioAppsActivity.class));
         }
 
         // An empty text leaves a gap between the pages above and the switches below.

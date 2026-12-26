@@ -331,6 +331,20 @@ final class WazeTypes {
         return found.invoke(target);
     }
 
+    /** Also reads private fields, and those of a superclass. */
+    static Object field(Object target, String name) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                java.lang.reflect.Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(target);
+            } catch (NoSuchFieldException ignored) {
+                // Can be in the superclass.
+            }
+        }
+        throw new NoSuchFieldException(target.getClass().getName() + "." + name);
+    }
+
     private static Object staticField(String type) throws Exception {
         return Class.forName(type).getField("a").get(null);
     }

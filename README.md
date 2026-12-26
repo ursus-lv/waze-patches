@@ -41,6 +41,11 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
 
 See the [Morphe documentation](https://github.com/MorpheApp/morphe-documentation) for more information.
 
+## 🙏 Credits
+
+- "Any audio app" follows the ideas of [pomee4/waze-audio-patches](https://github.com/pomee4/waze-audio-patches)
+  and [Forsigh/waze-patches](https://github.com/Forsigh/waze-patches), both licensed under GPLv3.
+
 ## 📜 License
 
 ursus-lv patches are licensed under the [GNU General Public License v3.0](LICENSE)
