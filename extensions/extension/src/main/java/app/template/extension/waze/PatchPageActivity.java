@@ -19,6 +19,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,6 +36,8 @@ abstract class PatchPageActivity extends Activity {
     int textColor;
     int faintColor;
     int deleteColor;
+    /** For text that belongs together. */
+    int accentColor;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,6 +88,7 @@ abstract class PatchPageActivity extends Activity {
         tileColor = dark ? 0xFF32363D : 0xFFEEF1F5;
         textColor = dark ? 0xFFF1F3F5 : 0xFF1B1D21;
         faintColor = dark ? 0xFFA9B0BA : 0xFF5C6470;
+        accentColor = dark ? 0xFF6BB4FF : 0xFF0066C7;
         deleteColor = dark ? 0xFFFF8A80 : 0xFFC62828;
         colorPage(dark ? 0xFF141619 : 0xFFF3F5F8, dark);
     }
@@ -189,6 +193,75 @@ abstract class PatchPageActivity extends Activity {
     private Drawable ripple(int background, int color, int radius) {
         return new RippleDrawable(ColorStateList.valueOf(color & 0x00FFFFFF | 0x33000000),
                 shape(background, radius), null);
+    }
+
+    /** The sample map with buttons to zoom. */
+    final View withZoom(MapStylePreview map) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(map);
+
+        TextView zoom = label("", 12, 0xFFFFFFFF, false);
+        zoom.setBackground(shape(0xB3000000, 10));
+        zoom.setPadding(dp(8), dp(2), dp(8), dp(2));
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        corner.setMargins(dp(8), dp(8), dp(8), dp(8));
+        frame.addView(zoom, corner);
+
+        LinearLayout buttons = zoomButtons(map, LinearLayout.VERTICAL,
+                () -> zoom.setText("Zoom " + map.zoom()));
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL | Gravity.END);
+        right.setMarginEnd(dp(8));
+        frame.addView(buttons, right);
+        return frame;
+    }
+
+    /** The action runs now, and after each change of the zoom. */
+    final LinearLayout zoomButtons(MapStylePreview map, int orientation, Runnable action) {
+        ImageButton in = zoomButton("Zoom in", PatchIcon.ADD);
+        ImageButton out = zoomButton("Zoom out", PatchIcon.REMOVE);
+        Runnable update = () -> {
+            enable(in, map.canZoom(-1));
+            enable(out, map.canZoom(1));
+            action.run();
+        };
+        in.setOnClickListener(view -> {
+            map.zoom(-1);
+            update.run();
+        });
+        out.setOnClickListener(view -> {
+            map.zoom(1);
+            update.run();
+        });
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(orientation);
+        // As on other maps: + is above or on the right.
+        boolean vertical = orientation == LinearLayout.VERTICAL;
+        buttons.addView(vertical ? in : out);
+        buttons.addView(vertical ? out : in);
+        update.run();
+        return buttons;
+    }
+
+    private ImageButton zoomButton(String name, String icon) {
+        ImageButton button = new ImageButton(this);
+        button.setImageDrawable(new PatchIcon(icon, textColor, dp(22)));
+        button.setBackground(ripple(cardColor, textColor, 22));
+        button.setElevation(dp(2));
+        button.setPadding(0, 0, 0, 0);
+        button.setContentDescription(name);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(44), dp(44));
+        layout.setMargins(dp(4), dp(4), dp(4), dp(4));
+        button.setLayoutParams(layout);
+        return button;
+    }
+
+    private static void enable(ImageButton button, boolean enabled) {
+        button.setEnabled(enabled);
+        button.setImageAlpha(enabled ? 255 : 80);
     }
 
     final GradientDrawable shape(int color, int radius) {

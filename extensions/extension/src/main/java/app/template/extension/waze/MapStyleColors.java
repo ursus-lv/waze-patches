@@ -75,6 +75,13 @@ final class MapStyleColors {
                 : (int) (value << 24 | value >> 8);
     }
 
+    /** Returns the color as it is written here. It has no transparency if it is not needed. */
+    static String toText(int color) {
+        String text = String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF);
+        int alpha = color >>> 24;
+        return alpha == 255 ? text : text + String.format(Locale.ROOT, "%02X", alpha);
+    }
+
     private static int tableStart(String style) {
         int start = style.indexOf(TABLE_START);
         if (start < 0) throw new IllegalArgumentException("Waze's map style has no color table");

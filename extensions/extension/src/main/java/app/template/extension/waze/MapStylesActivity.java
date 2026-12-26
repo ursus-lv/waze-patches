@@ -64,8 +64,8 @@ public final class MapStylesActivity extends PatchPageActivity {
     private void show(Map<Theme, Map<String, String>> styles, Map<Theme, Integer> changes) {
         content.removeAllViews();
         header("Map styles", "Edit the main colors and widths here. To change everything, export the "
-                + "style, change the file and import it again. Tap a sample map to see other zoom "
-                + "steps. 0 is close up, and a higher number is further out.");
+                + "style, change the file and import it again. A higher zoom number is "
+                + "further out.");
         for (Theme theme : Theme.values()) addCard(theme, styles.get(theme), changes.get(theme));
     }
 
@@ -77,7 +77,9 @@ public final class MapStylesActivity extends PatchPageActivity {
         details.setPadding(0, dp(2), 0, dp(12));
         card.addView(details);
 
-        if (!values.isEmpty()) card.addView(new MapStylePreview(this, values));
+        if (!values.isEmpty()) {
+            card.addView(withZoom(new MapStylePreview(this, values)));
+        }
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setPadding(0, dp(16), 0, 0);

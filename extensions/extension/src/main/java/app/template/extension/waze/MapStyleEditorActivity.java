@@ -13,6 +13,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -58,6 +59,11 @@ public final class MapStyleEditorActivity extends PatchPageActivity {
             {"Ferries", "ferry_stroke", "roads/ferry"},
     };
 
+    // The widths of the columns.
+    private static final int SAMPLE_WIDTH = 32;
+    private static final int COLOR_WIDTH = 88;
+    private static final int LINE_WIDTH = 72;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable updatePreview = this::updatePreview;
     private Theme theme;
@@ -90,12 +96,6 @@ public final class MapStyleEditorActivity extends PatchPageActivity {
             return;
         }
         showTop();
-        showItems();
-        preview.setOnClickListener(view -> {
-            preview.nextStep();
-            // Leaves a field first, so that it can't change a width of the new step.
-            showItems();
-        });
     }
 
     /** Keeps the changes when the phone is turned. */
@@ -114,14 +114,47 @@ public final class MapStyleEditorActivity extends PatchPageActivity {
         row.addView(iconButton("Save", PatchIcon.SAVE, 0xFF0075E3, 0xFFFFFFFF, this::save));
         top.addView(row);
         top.addView(preview);
+
+        TextView zoom = label("", 16, accentColor, true);
+        TextView width = heading("");
+        width.setTextColor(accentColor);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(16), dp(8), dp(12), 0);
+        bar.addView(zoom, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        bar.addView(zoomButtons(preview, LinearLayout.HORIZONTAL, () -> {
+            zoom.setText("Zoom " + preview.zoom());
+            width.setText("Width at\nzoom " + preview.zoom());
+            // The fields are made again, because each one is for the width at one zoom.
+            showItems();
+        }));
+        top.addView(bar);
+
+        LinearLayout headings = new LinearLayout(this);
+        headings.setGravity(Gravity.BOTTOM);
+        // In line with the content of the card.
+        headings.setPadding(dp(16), dp(4), dp(16), 0);
+        headings.addView(label("Object", 13, faintColor, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView color = heading("Color at\nevery zoom");
+        headings.addView(color, new LinearLayout.LayoutParams(dp(SAMPLE_WIDTH + COLOR_WIDTH),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        headings.addView(width, new LinearLayout.LayoutParams(dp(LINE_WIDTH),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        top.addView(headings);
+    }
+
+    private TextView heading(String text) {
+        TextView view = label(text, 13, faintColor, true);
+        view.setGravity(Gravity.CENTER);
+        return view;
     }
 
     private void showItems() {
         content.removeAllViews();
         content.setPadding(dp(20), 0, dp(20), dp(20));
-        content.addView(label("Colors are for all zoom steps. Widths are for the step on the map. "
-                + "Tap the map for the next step.", 14, faintColor, false));
         LinearLayout card = card();
+        ((LinearLayout.LayoutParams) card.getLayoutParams()).topMargin = 0;
         for (String[] item : ITEMS) {
             if (originals.containsKey(item[1])) addRow(card, item);
         }
@@ -136,8 +169,13 @@ public final class MapStyleEditorActivity extends PatchPageActivity {
         View sample = new View(this);
         String color = inUse(item[1]);
         colorSample(sample, color);
-        row.addView(sample, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        EditText colorField = field(item[0] + " color", color, 104);
+        row.addView(sample, new LinearLayout.LayoutParams(dp(SAMPLE_WIDTH), dp(32)));
+        EditText colorField = field(item[0] + " color", color, COLOR_WIDTH);
+        sample.setContentDescription("Choose the color of " + item[0]);
+        sample.setOnClickListener(view -> {
+            if (item[2] != null) preview.showRoad(item[2]);
+            chooseColor(item[0], colorField, inUse(item[1]));
+        });
         colorField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(colorField);
@@ -149,15 +187,41 @@ public final class MapStyleEditorActivity extends PatchPageActivity {
 
         String width = item[2] == null ? null : preview.keyInUse(item[2], "width");
         if (width == null) {
-            row.addView(new View(this), new LinearLayout.LayoutParams(dp(56), 1));
+            TextView none = heading("\u2013");
+            none.setContentDescription("No width");
+            row.addView(none, new LinearLayout.LayoutParams(dp(LINE_WIDTH),
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
-            EditText widthField = field(item[0] + " width", inUse(width), 56);
+            EditText widthField = field(item[0] + " width at zoom " + preview.zoom(), inUse(width), LINE_WIDTH);
+            widthField.setTextColor(accentColor);
             widthField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
             row.addView(widthField);
             onEdit(widthField, item[2],
                     text -> change(width, MapStyleObjects.checkWidth(item[0], Double.valueOf(text))));
         }
         card.addView(row);
+    }
+
+    /** The sample map stays visible above the dialog, and shows the color while it is chosen. */
+    private void chooseColor(String name, EditText field, String color) {
+        ColorPicker picker = new ColorPicker(this, MapStyleColors.toInt(color),
+                chosen -> field.setText(MapStyleColors.toText(chosen)));
+        LinearLayout view = new LinearLayout(this);
+        view.setPadding(dp(24), dp(16), dp(24), 0);
+        view.addView(picker, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setView(view)
+                .setPositiveButton("OK", null)
+                .setNegativeButton("Cancel", (cancelled, button) -> field.setText(color))
+                .setOnCancelListener(cancelled -> field.setText(color))
+                .create();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setGravity(Gravity.BOTTOM);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dialog.show();
     }
 
     private EditText field(String name, String value, int width) {

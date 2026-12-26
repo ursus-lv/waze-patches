@@ -10,17 +10,20 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * A small drawn map with the colors, widths and labels of a map style. The places on it are made up.
- * A tap shows the next zoom step, because a style has other values for each step.
+ * The zoom can be changed, because a style has other values for each step of it.
  */
 @SuppressLint("ViewConstructor")
 final class MapStylePreview extends View {
-    /** Close up, and then further out. */
-    private static final int[] STEPS = {0, 30, 100, 300};
+    /** The most that Waze's map zooms out. A style can have a step after it, which is never used. */
+    private static final int MAX_ZOOM = 8192;
 
     // The map is this wide, and is stretched to the width of the view.
     private static final float WIDTH = 320;
@@ -50,6 +53,8 @@ final class MapStylePreview extends View {
     private final Path line = new Path();
     private final Matrix size = new Matrix();
     private final float density;
+    /** The steps where the width of a road changes. The first one is close up. */
+    private final List<Integer> steps;
     private int step;
     /** There is no room for all types of roads, so one line is for the type that is edited. */
     private String changingRoad = "roads/secondary";
@@ -60,18 +65,35 @@ final class MapStylePreview extends View {
         this.values = values;
         density = getResources().getDisplayMetrics().density;
         paint.setStrokeJoin(Paint.Join.ROUND);
-        setOnClickListener(view -> nextStep());
-        describe();
+        TreeSet<Integer> found = new TreeSet<>();
+        for (String key : values.keySet()) {
+            String[] parts = key.split("/");
+            if (parts.length != 4 || !parts[3].equals("width")) continue;
+            if (!parts[0].equals("roads") && !parts[1].equals("navigation")) continue;
+            int zoom = Integer.parseInt(parts[2]);
+            if (zoom <= MAX_ZOOM) found.add(zoom);
+        }
+        steps = new ArrayList<>(found);
+        setContentDescription("Sample map");
+    }
+
+    int zoom() {
+        return steps.isEmpty() ? 0 : steps.get(step);
+    }
+
+    /** Whether the map can go this many steps out, or in if it is negative. */
+    boolean canZoom(int change) {
+        return step + change >= 0 && step + change < steps.size();
+    }
+
+    void zoom(int change) {
+        if (!canZoom(change)) return;
+        step += change;
+        invalidate();
     }
 
     void setValues(Map<String, String> values) {
         this.values = values;
-        invalidate();
-    }
-
-    void nextStep() {
-        step = (step + 1) % STEPS.length;
-        describe();
         invalidate();
     }
 
@@ -83,10 +105,6 @@ final class MapStylePreview extends View {
                 || object.equals("roads/freeways");
         changingRoad = isOnMap ? "roads/secondary" : object;
         invalidate();
-    }
-
-    private void describe() {
-        setContentDescription("Sample map at zoom step " + STEPS[step] + ". Tap for the next step.");
     }
 
     @Override
@@ -127,7 +145,6 @@ final class MapStylePreview extends View {
         text(canvas, "areas/cities", "City", 172, 26);
         text(canvas, "roads/primary", "Main St", 38, 66);
         text(canvas, "roads/street", "Oak St", 118, 104);
-        zoomStep(canvas);
         canvas.restoreToCount(saved);
     }
 
@@ -183,23 +200,6 @@ final class MapStylePreview extends View {
         canvas.drawText(text, left, base, paint);
     }
 
-    private void zoomStep(Canvas canvas) {
-        String text = "Zoom step " + STEPS[step];
-        paint.setTypeface(Typeface.DEFAULT);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(11 * density);
-        paint.setStyle(Paint.Style.FILL);
-        float width = paint.measureText(text) + 16 * density;
-        float right = getWidth() - 8 * density;
-        float bottom = getHeight() - 8 * density;
-        float height = 20 * density;
-        paint.setColor(0xB3000000);
-        canvas.drawRoundRect(right - width, bottom - height, right, bottom, height / 2, height / 2, paint);
-        paint.setColor(0xFFFFFFFF);
-        canvas.drawText(text, right - width / 2,
-                bottom - height / 2 - (paint.ascent() + paint.descent()) / 2, paint);
-    }
-
     private String value(String object, String field) {
         String key = keyInUse(object, field);
         return key == null ? null : values.get(key);
@@ -215,7 +215,7 @@ final class MapStylePreview extends View {
             String name = key.substring(object.length() + 1, key.length() - field.length() - 1);
             if (name.endsWith("%")) continue;
             int number = Integer.parseInt(name);
-            if (number > foundStep && number <= STEPS[step]) {
+            if (number > foundStep && number <= zoom()) {
                 foundStep = number;
                 found = key;
             }
