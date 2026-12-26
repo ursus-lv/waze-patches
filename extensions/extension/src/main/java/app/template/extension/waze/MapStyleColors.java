@@ -68,6 +68,13 @@ final class MapStyleColors {
         return ((String) color).toUpperCase(Locale.ROOT);
     }
 
+    /** Returns the color as Android writes it, with the transparency first. */
+    static int toInt(String color) {
+        long value = Long.parseLong(color.substring(1), 16);
+        return color.length() == 7 ? (int) (0xFF000000L | value)
+                : (int) (value << 24 | value >> 8);
+    }
+
     private static int tableStart(String style) {
         int start = style.indexOf(TABLE_START);
         if (start < 0) throw new IllegalArgumentException("Waze's map style has no color table");

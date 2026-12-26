@@ -88,18 +88,31 @@ public final class MapStyles {
         }
     }
 
-    /** Saves the values in use to a file that can be edited. */
-    static void exportStyle(Context context, Theme theme, Uri target) throws Exception {
-        Map<String, String> changes = changes(context, theme);
-        Map<String, String> colors = originalColors(context, theme);
-        colors.replaceAll((name, color) -> changes.getOrDefault(name, color));
-        Map<String, String> values = objects(context, theme, colors).values;
+    /** The base colors, and after them the values of {@link MapStyleObjects}. */
+    static Map<String, String> valuesInUse(Context context, Theme theme) throws Exception {
+        return values(context, theme, changes(context, theme));
+    }
+
+    /** The values with these changes, which don't have to be saved. */
+    static Map<String, String> values(Context context, Theme theme, Map<String, String> changes)
+            throws IOException {
+        Map<String, String> values = originalColors(context, theme);
+        values.replaceAll((name, color) -> changes.getOrDefault(name, color));
+        values.putAll(objects(context, theme, values).values);
         for (Map.Entry<String, String> change : changes.entrySet()) {
             if (MapStyleObjects.isKey(change.getKey())) values.put(change.getKey(), change.getValue());
         }
+        return values;
+    }
 
-        JSONObject json = toJson(colors);
-        for (Map.Entry<String, String> value : values.entrySet()) {
+    /** Saves the values in use to a file that can be edited. */
+    static void exportStyle(Context context, Theme theme, Uri target) throws Exception {
+        JSONObject json = new JSONObject();
+        for (Map.Entry<String, String> value : valuesInUse(context, theme).entrySet()) {
+            if (!MapStyleObjects.isKey(value.getKey())) {
+                json.put(value.getKey(), value.getValue());
+                continue;
+            }
             String[] key = value.getKey().split("/");
             JSONObject parent = json;
             for (int i = 0; i < key.length - 1; i++) parent = child(parent, key[i]);
@@ -221,7 +234,7 @@ public final class MapStyles {
         save(context, theme, new LinkedHashMap<>());
     }
 
-    private static void save(Context context, Theme theme, Map<String, String> changes)
+    static void save(Context context, Theme theme, Map<String, String> changes)
             throws Exception {
         SharedPreferences.Editor editor = preferences(context).edit();
         if (changes.isEmpty()) {
@@ -239,7 +252,7 @@ public final class MapStyles {
         }
     }
 
-    private static Map<String, String> changes(Context context, Theme theme) throws JSONException {
+    static Map<String, String> changes(Context context, Theme theme) throws JSONException {
         Map<String, String> changes = new LinkedHashMap<>();
         String saved = preferences(context).getString(theme.id, null);
         if (saved == null) return changes;

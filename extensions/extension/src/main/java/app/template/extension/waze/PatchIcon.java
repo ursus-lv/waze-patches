@@ -16,6 +16,10 @@ final class PatchIcon extends Drawable {
     static final String ADD = "M 12 5 L 12 19 M 5 12 L 19 12";
     static final String COPY_TO = "M 12 15 L 12 4.5 M 8 8.5 L 12 4.5 L 16 8.5 "
             + "M 4.5 14.5 L 4.5 19.5 L 19.5 19.5 L 19.5 14.5";
+    static final String OPEN_FROM = "M 12 4.5 L 12 15 M 8 11 L 12 15 L 16 11 "
+            + "M 4.5 14.5 L 4.5 19.5 L 19.5 19.5 L 19.5 14.5";
+    static final String SAVE = "M 5 12.5 L 10 17.5 L 19.5 7";
+    static final String EDIT = "M 4.5 19.5 L 5.5 15 L 16 4.5 L 19.5 8 L 9 18.5 Z M 13.5 7 L 17 10.5";
     static final String DELETE = "M 4.5 7 L 19.5 7 M 9 7 L 9 4.5 L 15 4.5 L 15 7 "
             + "M 6.5 7 L 7.5 19.5 L 16.5 19.5 L 17.5 7 M 10 10.5 L 10 16 M 14 10.5 L 14 16";
 

@@ -3,20 +3,38 @@ package app.template.extension.waze;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** A page of texts and buttons that is opened from the "Ursus patch settings" page. */
+/** A page with cards that is opened from the "Ursus patch settings" page. */
 abstract class PatchPageActivity extends Activity {
+    /** Stays above the content when that is scrolled. */
+    LinearLayout top;
     LinearLayout content;
+
+    int cardColor;
+    int tileColor;
+    int textColor;
+    int faintColor;
+    int deleteColor;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -30,19 +48,60 @@ abstract class PatchPageActivity extends Activity {
         content.setPadding(padding, padding, padding, padding);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
-        // Android 15 and later draw the page behind the system bars.
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(top);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        // Android 15 and later draw the page behind the system bars and the keyboard.
+        page.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+                                | WindowInsets.Type.ime());
+                addInsets(scroll, bars.left, bars.top, bars.right, bars.bottom);
             } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                addInsets(scroll, insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                         insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             }
             return insets;
         });
-        setContentView(scroll);
+        setContentView(page);
+        chooseColors();
+    }
+
+    private void addInsets(View scroll, int left, int above, int right, int below) {
+        boolean hasTop = top.getChildCount() > 0;
+        ((View) top.getParent()).setPadding(left, hasTop ? above : 0, right, 0);
+        scroll.setPadding(0, hasTop ? 0 : above, 0, below);
+    }
+
+    private void chooseColors() {
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        cardColor = dark ? 0xFF24272C : 0xFFFFFFFF;
+        tileColor = dark ? 0xFF32363D : 0xFFEEF1F5;
+        textColor = dark ? 0xFFF1F3F5 : 0xFF1B1D21;
+        faintColor = dark ? 0xFFA9B0BA : 0xFF5C6470;
+        deleteColor = dark ? 0xFFFF8A80 : 0xFFC62828;
+        colorPage(dark ? 0xFF141619 : 0xFFF3F5F8, dark);
+    }
+
+    private void colorPage(int color, boolean dark) {
+        ScrollView page = (ScrollView) content.getParent();
+        ((View) page.getParent()).setBackgroundColor(color);
+        // The list is also visible behind the system bars.
+        page.setClipToPadding(false);
+        // Android 15 and later ignore these colors, and show the page there.
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        // Dark icons on a light page.
+        View window = getWindow().getDecorView();
+        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags = window.getSystemUiVisibility();
+        window.setSystemUiVisibility(dark ? flags & ~light : flags | light);
     }
 
     final void start(Intent intent, int request) {
@@ -53,23 +112,90 @@ abstract class PatchPageActivity extends Activity {
         }
     }
 
-    final void text(String value, int size) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setPadding(0, dp(size > 14 ? 16 : 2), 0, dp(4));
+    /** The title of the page and a short explanation. */
+    final void header(String title, String help) {
+        content.addView(label(title, 26, textColor, true));
+        TextView view = label(help, 14, faintColor, false);
+        view.setPadding(0, dp(4), 0, dp(16));
         content.addView(view);
     }
 
-    final void button(ViewGroup parent, String label, Runnable action) {
-        Button view = new Button(this);
-        view.setText(label);
-        view.setAllCaps(false);
-        view.setOnClickListener(clicked -> action.run());
-        boolean inRow = parent != content;
-        parent.addView(view, new LinearLayout.LayoutParams(
-                inRow ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, inRow ? 1 : 0));
+    /** Adds a card to the page. */
+    final LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setBackground(shape(cardColor, 16));
+        card.setElevation(dp(1));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        layout.topMargin = dp(12);
+        content.addView(card, layout);
+        return card;
+    }
+
+    final TextView label(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
+        return view;
+    }
+
+    final View iconButton(String name, String icon, int background, int color, Runnable action) {
+        TextView label = label(name, 15, color, true);
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                new PatchIcon(icon, color, dp(20)), null, null, null);
+        label.setCompoundDrawablePadding(dp(8));
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        // The outer view keeps the icon next to the text, in the middle of the button.
+        LinearLayout button = new LinearLayout(this);
+        button.setGravity(Gravity.CENTER);
+        button.setMinimumHeight(dp(48));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
+        button.addView(label);
+        button.setBackground(ripple(background, color, 24));
+        button.setOnClickListener(view -> action.run());
+        button.setAccessibilityDelegate(new ButtonRole());
+        return button;
+    }
+
+    /** Only an icon. A long press shows its name. */
+    final View smallButton(String name, String icon, int color, Runnable action) {
+        ImageButton button = new ImageButton(this);
+        button.setImageDrawable(new PatchIcon(icon, color, dp(22)));
+        button.setBackground(ripple(tileColor, color, 24));
+        button.setPadding(0, 0, 0, 0);
+        button.setContentDescription(name);
+        if (Build.VERSION.SDK_INT >= 26) button.setTooltipText(name);
+        button.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(48), dp(48));
+        layout.setMarginStart(dp(8));
+        layout.gravity = Gravity.CENTER_VERTICAL;
+        button.setLayoutParams(layout);
+        return button;
+    }
+
+    /** Lets a screen reader say that the view is a button. */
+    private static final class ButtonRole extends View.AccessibilityDelegate {
+        @Override
+        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            info.setClassName(Button.class.getName());
+        }
+    }
+
+    private Drawable ripple(int background, int color, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(color & 0x00FFFFFF | 0x33000000),
+                shape(background, radius), null);
+    }
+
+    final GradientDrawable shape(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        return shape;
     }
 
     final int dp(int value) {

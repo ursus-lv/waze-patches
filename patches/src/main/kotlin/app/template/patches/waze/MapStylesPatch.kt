@@ -13,7 +13,10 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import org.w3c.dom.Element
 
 private const val STYLES_CLASS = "Lapp/template/extension/waze/MapStyles;"
-private const val ACTIVITY = "app.template.extension.waze.MapStylesActivity"
+private val ACTIVITIES = listOf(
+    "app.template.extension.waze.MapStylesActivity",
+    "app.template.extension.waze.MapStyleEditorActivity",
+)
 
 /** Copies Waze's files from the APK to its own folder, if this version has not done so yet. */
 private const val RESOURCES_CLASS = "Lcom/waze/resources/g;"
@@ -38,18 +41,20 @@ internal object CopyResourcesFingerprint : Fingerprint(
 )
 
 /**
- * Adds the page that imports and exports the colors. It sets its own theme.
+ * Adds the pages that show and edit the styles. They set their own theme.
  */
 private val mapStylesManifestPatch = patch {
     execute {
         document("AndroidManifest.xml").use { manifest ->
             val application = manifest.getElementsByTagName("application").item(0) as Element
-            application.appendChild(
-                manifest.createElement("activity").apply {
-                    setAttribute("android:name", ACTIVITY)
-                    setAttribute("android:exported", "false")
-                }
-            )
+            ACTIVITIES.forEach { activity ->
+                application.appendChild(
+                    manifest.createElement("activity").apply {
+                        setAttribute("android:name", activity)
+                        setAttribute("android:exported", "false")
+                    }
+                )
+            }
         }
     }
 }
@@ -57,8 +62,8 @@ private val mapStylesManifestPatch = patch {
 @Suppress("unused")
 val mapStylesPatch = patch(
     name = "Map styles",
-    description = "Adds a \"Map styles\" page to \"Ursus patch settings\", which exports the colors, " +
-        "widths and labels of the light, dark and map editors styles to a JSON file and imports a changed one. " +
+    description = "Adds a \"Map styles\" page to \"Ursus patch settings\", which edits the main colors " +
+        "and widths of the light, dark and map editors styles, and exports and imports all values as a JSON file. " +
         "Also applies \"Patch settings\".",
     default = true
 ) {

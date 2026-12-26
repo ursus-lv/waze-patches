@@ -1,10 +1,17 @@
 package app.template.extension.waze;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
 
 import app.template.extension.waze.MapStyles.Theme;
 
@@ -12,6 +19,7 @@ import app.template.extension.waze.MapStyles.Theme;
 public final class MapStylesActivity extends PatchPageActivity {
     private static final int IMPORT = 1;
     private static final int EXPORT = 2;
+    private static final int EDIT = 3;
     private static final String CHOSEN_THEME = "chosen_theme";
 
     /** The theme that a file is chosen for. Android can restart this page in the meantime. */
@@ -23,7 +31,7 @@ public final class MapStylesActivity extends PatchPageActivity {
         if (savedInstanceState != null) {
             chosenTheme = Theme.values()[savedInstanceState.getInt(CHOSEN_THEME)];
         }
-        show();
+        refresh();
     }
 
     @Override
@@ -32,24 +40,62 @@ public final class MapStylesActivity extends PatchPageActivity {
         state.putInt(CHOSEN_THEME, chosenTheme.ordinal());
     }
 
-    private void show() {
+    /** Reads the styles, so not on the main thread. */
+    private void refresh() {
+        ThemePacks.EXECUTOR.execute(() -> {
+            Map<Theme, Map<String, String>> styles = new EnumMap<>(Theme.class);
+            Map<Theme, Integer> changes = new EnumMap<>(Theme.class);
+            for (Theme theme : Theme.values()) {
+                changes.put(theme, MapStyles.changeCount(this, theme));
+                try {
+                    styles.put(theme, MapStyles.valuesInUse(this, theme));
+                } catch (Exception e) {
+                    // The card is then without a sample map.
+                    Log.e(MapStyles.TAG, "Could not read the style " + theme.id, e);
+                    styles.put(theme, new HashMap<>());
+                }
+            }
+            runOnUiThread(() -> {
+                if (!isDestroyed()) show(styles, changes);
+            });
+        });
+    }
+
+    private void show(Map<Theme, Map<String, String>> styles, Map<Theme, Integer> changes) {
         content.removeAllViews();
-        text("Map styles", 24);
-        text("Export a map style, change it in a text editor, then import the file again. Colors are "
-                + "written as #RRGGBB, or #RRGGBBAA with transparency. After the base colors come the "
-                + "details of roads, areas, routes and labels. Their numbers are zoom steps: 0 is "
-                + "close up, and a higher number is further out. "
-                + "Waze has to restart to show a change.", 14);
-        for (Theme theme : Theme.values()) {
-            int changes = MapStyles.changeCount(this, theme);
-            text(theme.title, 18);
-            text(changes == 0 ? "Original style" : count(changes) + " changed", 14);
-            LinearLayout buttons = new LinearLayout(this);
-            content.addView(buttons);
-            button(buttons, "Import", () -> importFile(theme));
-            button(buttons, "Export", () -> exportFile(theme));
-            button(buttons, "Reset", () -> reset(theme));
+        header("Map styles", "Edit the main colors and widths here. To change everything, export the "
+                + "style, change the file and import it again. Tap a sample map to see other zoom "
+                + "steps. 0 is close up, and a higher number is further out.");
+        for (Theme theme : Theme.values()) addCard(theme, styles.get(theme), changes.get(theme));
+    }
+
+    private void addCard(Theme theme, Map<String, String> values, int changes) {
+        LinearLayout card = card();
+        card.addView(label(theme.title, 18, textColor, true));
+        TextView details = label(changes == 0 ? "Original style" : count(changes) + " changed", 14,
+                faintColor, false);
+        details.setPadding(0, dp(2), 0, dp(12));
+        card.addView(details);
+
+        if (!values.isEmpty()) card.addView(new MapStylePreview(this, values));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setPadding(0, dp(16), 0, 0);
+        buttons.addView(iconButton("Edit", PatchIcon.EDIT, 0xFF0075E3, 0xFFFFFFFF, () -> edit(theme)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        buttons.addView(smallButton("Import", PatchIcon.OPEN_FROM, textColor, () -> importFile(theme)));
+        buttons.addView(smallButton("Export", PatchIcon.COPY_TO, textColor, () -> exportFile(theme)));
+        if (changes > 0) {
+            buttons.addView(smallButton("Reset to original", PatchIcon.RESTORE, deleteColor,
+                    () -> askToReset(theme, changes)));
         }
+        card.addView(buttons);
+    }
+
+    private void edit(Theme theme) {
+        chosenTheme = theme;
+        start(new Intent(this, MapStyleEditorActivity.class)
+                .putExtra(MapStyleEditorActivity.THEME, theme.name()), EDIT);
     }
 
     private void importFile(Theme theme) {
@@ -66,20 +112,26 @@ public final class MapStylesActivity extends PatchPageActivity {
                 .putExtra(Intent.EXTRA_TITLE, theme.id + ".json"), EXPORT);
     }
 
-    private void reset(Theme theme) {
-        if (MapStyles.changeCount(this, theme) == 0) {
-            ThemePacks.toast("\"" + theme.title + "\" is already the original style");
-            return;
-        }
-        run(() -> {
-            MapStyles.reset(this, theme);
-            changed("\"" + theme.title + "\" is the original style again.");
-        });
+    private void askToReset(Theme theme, int changes) {
+        new AlertDialog.Builder(this)
+                .setTitle("Reset \"" + theme.title + "\"?")
+                .setMessage("This removes " + count(changes) + " that you changed. Export the style "
+                        + "first if you want to keep them.")
+                .setPositiveButton("Reset", (dialog, button) -> run(() -> {
+                    MapStyles.reset(this, theme);
+                    changed("\"" + theme.title + "\" is the original style again.");
+                }))
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == EDIT && result == RESULT_OK) {
+            changed("\"" + chosenTheme.title + "\" is saved.");
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri file = data.getData();
         Theme theme = chosenTheme;
@@ -104,7 +156,7 @@ public final class MapStylesActivity extends PatchPageActivity {
     private void changed(String message) {
         runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
-            show();
+            refresh();
             PatchSettings.askToRestart(this, message);
         });
     }

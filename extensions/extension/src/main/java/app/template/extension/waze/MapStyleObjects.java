@@ -233,6 +233,10 @@ final class MapStyleObjects {
         return check(name, found.type, value);
     }
 
+    static String checkWidth(String name, Object value) {
+        return check(name, Type.NUMBER, value);
+    }
+
     private static String check(String name, Type type, Object value) {
         switch (type) {
             case COLOR:

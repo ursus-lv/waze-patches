@@ -2,26 +2,16 @@ package app.template.extension.waze;
 
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.BaseAdapter;
-import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,12 +45,6 @@ public final class ThemePacksActivity extends PatchPageActivity {
     /** Counts how often the list was shown. */
     private volatile int shownList;
 
-    private int cardColor;
-    private int tileColor;
-    private int textColor;
-    private int faintColor;
-    private int deleteColor;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -85,21 +69,9 @@ public final class ThemePacksActivity extends PatchPageActivity {
     }
 
     private void show(List<ThemePacks.Pack> packs) {
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        cardColor = dark ? 0xFF24272C : 0xFFFFFFFF;
-        tileColor = dark ? 0xFF32363D : 0xFFEEF1F5;
-        textColor = dark ? 0xFFF1F3F5 : 0xFF1B1D21;
-        faintColor = dark ? 0xFFA9B0BA : 0xFF5C6470;
-        deleteColor = dark ? 0xFFFF8A80 : 0xFFC62828;
-        colorPage(dark ? 0xFF141619 : 0xFFF3F5F8, dark);
-
         content.removeAllViews();
-        content.addView(label("Saved themes", 26, textColor, true));
-        TextView help = label("Restore a theme from any location. To save one, open it in Waze and tap "
-                + "Store theme.", 14, faintColor, false);
-        help.setPadding(0, dp(4), 0, dp(16));
-        content.addView(help);
+        header("Saved themes", "Restore a theme from any location. To save one, open it in Waze and tap "
+                + "Store theme.");
 
         LinearLayout actions = new LinearLayout(this);
         actions.addView(iconButton("Open file", PatchIcon.FOLDER, cardColor, textColor, this::openFile),
@@ -123,21 +95,6 @@ public final class ThemePacksActivity extends PatchPageActivity {
         Map<ImageView, Runnable> pictures = new LinkedHashMap<>();
         for (ThemePacks.Pack pack : packs) addCard(pack, pictures);
         loadPictures(pictures);
-    }
-
-    private void colorPage(int color, boolean dark) {
-        ScrollView page = (ScrollView) content.getParent();
-        page.setBackgroundColor(color);
-        // The list is also visible behind the system bars.
-        page.setClipToPadding(false);
-        // Android 15 and later ignore these colors, and show the page there.
-        getWindow().setStatusBarColor(color);
-        getWindow().setNavigationBarColor(color);
-        // Dark icons on a light page.
-        View window = getWindow().getDecorView();
-        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        int flags = window.getSystemUiVisibility();
-        window.setSystemUiVisibility(dark ? flags & ~light : flags | light);
     }
 
     private void addCard(ThemePacks.Pack pack, Map<ImageView, Runnable> pictures) {
@@ -194,83 +151,6 @@ public final class ThemePacksActivity extends PatchPageActivity {
 
     private static String capitalize(String value) {
         return value.isEmpty() ? value : Character.toUpperCase(value.charAt(0)) + value.substring(1);
-    }
-
-    private LinearLayout card() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setBackground(shape(cardColor, 16));
-        card.setElevation(dp(1));
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        layout.topMargin = dp(12);
-        content.addView(card, layout);
-        return card;
-    }
-
-    private TextView label(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
-        return view;
-    }
-
-    private View iconButton(String name, String icon, int background, int color, Runnable action) {
-        TextView label = label(name, 15, color, true);
-        label.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                new PatchIcon(icon, color, dp(20)), null, null, null);
-        label.setCompoundDrawablePadding(dp(8));
-        label.setGravity(Gravity.CENTER_VERTICAL);
-        // The outer view keeps the icon next to the text, in the middle of the button.
-        LinearLayout button = new LinearLayout(this);
-        button.setGravity(Gravity.CENTER);
-        button.setMinimumHeight(dp(48));
-        button.setPadding(dp(12), dp(8), dp(12), dp(8));
-        button.addView(label);
-        button.setBackground(ripple(background, color, 24));
-        button.setOnClickListener(view -> action.run());
-        button.setAccessibilityDelegate(new ButtonRole());
-        return button;
-    }
-
-    /** Only an icon. A long press shows its name. */
-    private View smallButton(String name, String icon, int color, Runnable action) {
-        ImageButton button = new ImageButton(this);
-        button.setImageDrawable(new PatchIcon(icon, color, dp(22)));
-        button.setBackground(ripple(tileColor, color, 24));
-        button.setPadding(0, 0, 0, 0);
-        button.setContentDescription(name);
-        if (Build.VERSION.SDK_INT >= 26) button.setTooltipText(name);
-        button.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(48), dp(48));
-        layout.setMarginStart(dp(8));
-        layout.gravity = Gravity.CENTER_VERTICAL;
-        button.setLayoutParams(layout);
-        return button;
-    }
-
-    /** Lets a screen reader say that the view is a button. */
-    private static final class ButtonRole extends View.AccessibilityDelegate {
-        @Override
-        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(host, info);
-            info.setClassName(Button.class.getName());
-        }
-    }
-
-    private Drawable ripple(int background, int color, int radius) {
-        return new RippleDrawable(ColorStateList.valueOf(color & 0x00FFFFFF | 0x33000000),
-                shape(background, radius), null);
-    }
-
-    private Drawable shape(int color, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
-        return shape;
     }
 
     private void restore(ThemePacks.Pack pack) {
