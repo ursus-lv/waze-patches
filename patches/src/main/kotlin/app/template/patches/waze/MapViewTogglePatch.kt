@@ -1,29 +1,10 @@
 package app.template.patches.waze
 
-import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
-import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction20t
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
-
-private const val EXTENSION_CLASS = "Lapp/template/extension/waze/MapViewToggle;"
-
-private const val PRE_DRIVE_CLASS = "Lcom/waze/main_screen/t/al;"
-private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
-
-/** The composable that draws the compass. */
-private const val DRAW_COMPASS_CLASS = "Lcom/waze/main_screen/b/d/f;"
-private const val DRAW_COMPASS = "$DRAW_COMPASS_CLASS->b(Lcom/waze/main_screen/c/a/f;" +
-    "Landroidx/compose/ui/Modifier;ZILandroidx/compose/runtime/Composer;I)V"
 
 private val COMPATIBILITY_WAZE = Compatibility(
     name = "Waze",
@@ -34,88 +15,18 @@ private val COMPATIBILITY_WAZE = Compatibility(
     targets = listOf(AppTarget(version = "5.29.5.0"))
 )
 
-/**
- * Draws the compass.
- */
-private object CompassFingerprint : Fingerprint(
-    definingClass = DRAW_COMPASS_CLASS,
-    returnType = "V",
-    strings = listOf("com.waze.main_screen.compass.presentation.Compass (Compass.kt:48)"),
-)
-
-/**
- * Draws the column of buttons that holds the compass in portrait, when no route is active.
- */
-private object PreDrivePortraitFingerprint : Fingerprint(
-    definingClass = PRE_DRIVE_CLASS,
-    returnType = "V",
-    strings = listOf("com.waze.main_screen.pre_drive.PortraitPreDrive (PreDriveScreen.kt:621)"),
-)
-
-/**
- * Draws the screen with the compass in portrait, during a drive.
- */
-private object MidDrivePortraitFingerprint : Fingerprint(
-    definingClass = MID_DRIVE_CLASS,
-    strings = listOf(
-        "com.waze.main_screen.mid_drive.PortraitMidDrive.<anonymous> (MidDriveScreen.kt:255)"
-    ),
-)
-
 @Suppress("unused")
 val mapViewTogglePatch = patch(
     name = "2D/3D map button",
-    description = "Adds the \"Map view\" switch of the settings under the compass, one option wide. " +
-        "A tap goes on to the next one: 3D, Auto or 2D.",
+    description = "Adds a switch for the map view under the compass. A tap goes on to the next one: " +
+        "3D, Auto or 2D.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
 
-    extendWith("extensions/extension.mpe")
+    dependsOn(mapControlsPatch)
 
     execute {
-        // Waze skips the compass if it is turned off. The switch must stay, so instead Waze always
-        // goes on to the compass, and the compass itself draws nothing if it is off.
-        CompassFingerprint.method.addInstructions(
-            0,
-            """
-                if-nez p0, :original
-                return-void
-                :original
-                nop
-            """
-        )
-
-        mapOf(
-            PreDrivePortraitFingerprint to "drawInColumn",
-            MidDrivePortraitFingerprint to "drawBelow",
-            PreDriveOverMapFingerprint to "drawBelowInLandscape",
-            MidDriveOverMapFingerprint to "drawBelowInLandscape",
-        ).forEach { (fingerprint, draw) ->
-            fingerprint.method.apply {
-                val instructions = implementation!!.instructions.toList()
-                val compassIndex = instructions.indexOfFirst {
-                    (it as? ReferenceInstruction)?.reference?.toString() == DRAW_COMPASS
-                }
-                if (compassIndex < 0) throw PatchException("Could not find where Waze draws the compass")
-                val call = instructions[compassIndex] as RegisterRangeInstruction
-                val first = call.startRegister
-                val last = first + call.registerCount - 1
-
-                val checkIndex = instructions.take(compassIndex).indexOfLast {
-                    it.opcode == Opcode.IF_NEZ && (it as OneRegisterInstruction).registerA == first
-                }
-                if (checkIndex < 0) throw PatchException("Could not find where Waze skips the compass")
-
-                addInstructions(
-                    compassIndex + 1,
-                    """
-                        invoke-static/range { v$first .. v$last }, $EXTENSION_CLASS->$draw(Ljava/lang/Object;Ljava/lang/Object;ZILjava/lang/Object;I)V
-                    """
-                )
-                val target = (instructions[checkIndex] as BuilderOffsetInstruction).target
-                replaceInstruction(checkIndex, BuilderInstruction20t(Opcode.GOTO_16, target))
-            }
-        }
+        HasMapViewFingerprint.method.addInstructions(0, RETURN_TRUE)
     }
 }

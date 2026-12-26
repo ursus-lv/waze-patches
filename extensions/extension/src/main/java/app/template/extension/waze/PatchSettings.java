@@ -140,7 +140,7 @@ public final class PatchSettings {
         Object description = Class.forName(DESCRIPTION)
                 .getConstructor(String.class, text, boolean.class)
                 .newInstance(VEHICLE_DROPDOWN + "_description", text(
-                        "Always shows the vehicle dropdown at the top center of the map, with an "
+                        "Shows the vehicle dropdown under the compass, also during a drive, with an "
                                 + "icon. When off, Waze shows its own dropdown. A change needs a "
                                 + "restart of Waze."), false);
 
