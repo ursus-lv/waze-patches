@@ -2,16 +2,26 @@ package app.template.extension.waze;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.BaseAdapter;
+import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -22,7 +32,9 @@ import org.json.JSONObject;
 
 import java.text.DateFormat;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Lists the saved theme packs. Opened from the "Ursus patch settings" page. */
 public final class ThemePacksActivity extends PatchPageActivity {
@@ -39,6 +51,15 @@ public final class ThemePacksActivity extends PatchPageActivity {
 
     /** The folder of the pack that is copied to a chosen file. */
     private String copyFolder;
+
+    /** Counts how often the list was shown. */
+    private volatile int shownList;
+
+    private int cardColor;
+    private int tileColor;
+    private int textColor;
+    private int faintColor;
+    private int deleteColor;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,26 +85,192 @@ public final class ThemePacksActivity extends PatchPageActivity {
     }
 
     private void show(List<ThemePacks.Pack> packs) {
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        cardColor = dark ? 0xFF24272C : 0xFFFFFFFF;
+        tileColor = dark ? 0xFF32363D : 0xFFEEF1F5;
+        textColor = dark ? 0xFFF1F3F5 : 0xFF1B1D21;
+        faintColor = dark ? 0xFFA9B0BA : 0xFF5C6470;
+        deleteColor = dark ? 0xFFFF8A80 : 0xFFC62828;
+        colorPage(dark ? 0xFF141619 : 0xFFF3F5F8, dark);
+
         content.removeAllViews();
-        text("Saved themes", 24);
-        text("Restoring a theme does not ask Waze's server, so your location does not matter. "
-                + "To save a theme, open its page in Waze and tap Store theme.", 14);
-        button(content, "Open a theme file", this::openFile);
-        button(content, "Save the theme in use", this::savePackInUse);
+        content.addView(label("Saved themes", 26, textColor, true));
+        TextView help = label("Restore a theme from any location. To save one, open it in Waze and tap "
+                + "Store theme.", 14, faintColor, false);
+        help.setPadding(0, dp(4), 0, dp(16));
+        content.addView(help);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(iconButton("Open file", PatchIcon.FOLDER, cardColor, textColor, this::openFile),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        LinearLayout.LayoutParams second =
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        second.setMarginStart(dp(8));
+        actions.addView(iconButton("Save current", PatchIcon.ADD, cardColor, textColor,
+                this::savePackInUse), second);
+        content.addView(actions);
+
         if (packs.isEmpty()) {
-            text("No themes are saved in Waze yet. If you have reinstalled Waze, open your theme files "
-                    + "from Download/Waze themes or your SD card. Older ones are in Download/Waze packs.", 16);
+            LinearLayout card = card();
+            card.addView(label("No saved themes yet", 18, textColor, true));
+            TextView hint = label("If you have reinstalled Waze, open your theme files from "
+                    + "Download/Waze themes or your SD card. Older ones are in Download/Waze packs.",
+                    14, faintColor, false);
+            hint.setPadding(0, dp(4), 0, 0);
+            card.addView(hint);
         }
-        for (ThemePacks.Pack pack : packs) {
-            text(pack.name(), 18);
-            text(pack.contents() + ", saved " + DateFormat.getDateInstance()
-                    .format(new Date(pack.description.optLong("saved"))), 14);
-            LinearLayout buttons = new LinearLayout(this);
-            content.addView(buttons);
-            button(buttons, "Restore", () -> restore(pack));
-            button(buttons, "Copy to...", () -> copyFile(pack));
-            button(buttons, "Delete", () -> askToDelete(pack));
+        Map<ImageView, Runnable> pictures = new LinkedHashMap<>();
+        for (ThemePacks.Pack pack : packs) addCard(pack, pictures);
+        loadPictures(pictures);
+    }
+
+    private void colorPage(int color, boolean dark) {
+        ScrollView page = (ScrollView) content.getParent();
+        page.setBackgroundColor(color);
+        // The list is also visible behind the system bars.
+        page.setClipToPadding(false);
+        // Android 15 and later ignore these colors, and show the page there.
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        // Dark icons on a light page.
+        View window = getWindow().getDecorView();
+        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags = window.getSystemUiVisibility();
+        window.setSystemUiVisibility(dark ? flags & ~light : flags | light);
+    }
+
+    private void addCard(ThemePacks.Pack pack, Map<ImageView, Runnable> pictures) {
+        LinearLayout card = card();
+        card.addView(label(pack.name(), 18, textColor, true));
+        TextView details = label(capitalize(pack.contents()) + " \u00B7 " + DateFormat.getDateInstance()
+                .format(new Date(pack.description.optLong("saved"))), 14, faintColor, false);
+        details.setPadding(0, dp(2), 0, dp(12));
+        card.addView(details);
+
+        LinearLayout row = new LinearLayout(this);
+        for (String type : ThemePacks.TYPES) {
+            List<JSONObject> items = pack.items(type);
+            if (items.isEmpty()) continue;
+            ImageView picture = new ImageView(this);
+            picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            picture.setPadding(dp(8), dp(8), dp(8), dp(8));
+            picture.setBackground(shape(tileColor, 12));
+            picture.setContentDescription(ThemePacks.label(items.get(0)));
+            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(72), dp(72));
+            layout.setMarginEnd(dp(8));
+            row.addView(picture, layout);
+            int size = dp(56);
+            pictures.put(picture, () -> {
+                Bitmap bitmap = ThemePacks.picture(pack, items.get(0), size);
+                runOnUiThread(() -> {
+                    if (bitmap == null) picture.setVisibility(View.GONE);
+                    else picture.setImageBitmap(bitmap);
+                });
+            });
         }
+        card.addView(row);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setPadding(0, dp(16), 0, 0);
+        buttons.addView(iconButton("Restore", PatchIcon.RESTORE, 0xFF0075E3, 0xFFFFFFFF,
+                        () -> restore(pack)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        buttons.addView(smallButton("Copy to...", PatchIcon.COPY_TO, textColor, () -> copyFile(pack)));
+        buttons.addView(smallButton("Delete", PatchIcon.DELETE, deleteColor, () -> askToDelete(pack)));
+        card.addView(buttons);
+    }
+
+    /** Reads the pictures one after another, and stops when the page shows a newer list. */
+    private void loadPictures(Map<ImageView, Runnable> pictures) {
+        int list = ++shownList;
+        new Thread(() -> {
+            for (Runnable picture : pictures.values()) {
+                if (isDestroyed() || list != shownList) return;
+                picture.run();
+            }
+        }).start();
+    }
+
+    private static String capitalize(String value) {
+        return value.isEmpty() ? value : Character.toUpperCase(value.charAt(0)) + value.substring(1);
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setBackground(shape(cardColor, 16));
+        card.setElevation(dp(1));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        layout.topMargin = dp(12);
+        content.addView(card, layout);
+        return card;
+    }
+
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
+        return view;
+    }
+
+    private View iconButton(String name, String icon, int background, int color, Runnable action) {
+        TextView label = label(name, 15, color, true);
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                new PatchIcon(icon, color, dp(20)), null, null, null);
+        label.setCompoundDrawablePadding(dp(8));
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        // The outer view keeps the icon next to the text, in the middle of the button.
+        LinearLayout button = new LinearLayout(this);
+        button.setGravity(Gravity.CENTER);
+        button.setMinimumHeight(dp(48));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
+        button.addView(label);
+        button.setBackground(ripple(background, color, 24));
+        button.setOnClickListener(view -> action.run());
+        button.setAccessibilityDelegate(new ButtonRole());
+        return button;
+    }
+
+    /** Only an icon. A long press shows its name. */
+    private View smallButton(String name, String icon, int color, Runnable action) {
+        ImageButton button = new ImageButton(this);
+        button.setImageDrawable(new PatchIcon(icon, color, dp(22)));
+        button.setBackground(ripple(tileColor, color, 24));
+        button.setPadding(0, 0, 0, 0);
+        button.setContentDescription(name);
+        if (Build.VERSION.SDK_INT >= 26) button.setTooltipText(name);
+        button.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(48), dp(48));
+        layout.setMarginStart(dp(8));
+        layout.gravity = Gravity.CENTER_VERTICAL;
+        button.setLayoutParams(layout);
+        return button;
+    }
+
+    /** Lets a screen reader say that the view is a button. */
+    private static final class ButtonRole extends View.AccessibilityDelegate {
+        @Override
+        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            info.setClassName(Button.class.getName());
+        }
+    }
+
+    private Drawable ripple(int background, int color, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(color & 0x00FFFFFF | 0x33000000),
+                shape(background, radius), null);
+    }
+
+    private Drawable shape(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        return shape;
     }
 
     private void restore(ThemePacks.Pack pack) {
@@ -105,8 +292,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
         for (int i = 0; i < count; i++) {
             List<JSONObject> items = pack.items(ThemePacks.TYPES[i]);
             if (items.isEmpty()) continue;
-            TextView title = new TextView(this);
-            title.setText(new String[]{"Car", "Mood", "Voice"}[i]);
+            TextView title = label(new String[]{"Car", "Mood", "Voice"}[i], 14, faintColor, false);
             title.setPadding(0, dp(12), 0, 0);
             view.addView(title);
             lists[i] = new Spinner(this);
@@ -157,22 +343,22 @@ public final class ThemePacksActivity extends PatchPageActivity {
             }).start();
         }
 
-        
+        @Override
         public int getCount() {
             return items.size() + 1;
         }
 
-        
+        @Override
         public Object getItem(int position) {
             return position < items.size() ? items.get(position) : null;
         }
 
-        
+        @Override
         public long getItemId(int position) {
             return position;
         }
 
-        
+        @Override
         public View getView(int position, View old, ViewGroup parent) {
             LinearLayout row = new LinearLayout(ThemePacksActivity.this);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -181,10 +367,8 @@ public final class ThemePacksActivity extends PatchPageActivity {
             picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
             if (position < items.size()) picture.setImageBitmap(pictures[position]);
             row.addView(picture, new LinearLayout.LayoutParams(dp(56), dp(56)));
-            TextView label = new TextView(ThemePacksActivity.this);
-            label.setText(position < items.size()
-                    ? ThemePacks.label(items.get(position)) : "Keep the one in use");
-            label.setTextSize(16);
+            TextView label = label(position < items.size()
+                    ? ThemePacks.label(items.get(position)) : "Keep the one in use", 16, textColor, false);
             label.setPadding(dp(12), 0, 0, 0);
             row.addView(label);
             return row;
