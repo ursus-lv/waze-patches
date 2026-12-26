@@ -65,14 +65,14 @@ public final class ThemePacksActivity extends PatchPageActivity {
 
     private void show(List<ThemePacks.Pack> packs) {
         content.removeAllViews();
-        text("Saved packs", 24);
-        text("Restoring a pack does not ask Waze's server, so your location does not matter. "
-                + "To save a pack, open its page in Waze and tap Store pack.", 14);
-        button(content, "Open a pack file", this::openFile);
-        button(content, "Save the pack in use", this::savePackInUse);
+        text("Saved themes", 24);
+        text("Restoring a theme does not ask Waze's server, so your location does not matter. "
+                + "To save a theme, open its page in Waze and tap Store theme.", 14);
+        button(content, "Open a theme file", this::openFile);
+        button(content, "Save the theme in use", this::savePackInUse);
         if (packs.isEmpty()) {
-            text("No packs are saved in Waze yet. If you have reinstalled Waze, open your pack files "
-                    + "from Download/Waze packs or your SD card.", 16);
+            text("No themes are saved in Waze yet. If you have reinstalled Waze, open your theme files "
+                    + "from Download/Waze themes or your SD card. Older ones are in Download/Waze packs.", 16);
         }
         for (ThemePacks.Pack pack : packs) {
             text(pack.name(), 18);
@@ -90,7 +90,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
         if (wazeIsRunning) {
             choose(pack);
         } else {
-            ThemePacks.toast("Open Waze first, then come back here to restore the pack");
+            ThemePacks.toast("Open Waze first, then come back here to restore the theme");
         }
     }
 
@@ -193,31 +193,31 @@ public final class ThemePacksActivity extends PatchPageActivity {
 
     private void savePackInUse() {
         if (!wazeIsRunning) {
-            ThemePacks.toast("Open Waze first, then come back here to save the pack");
+            ThemePacks.toast("Open Waze first, then come back here to save the theme");
             return;
         }
         String[] keys;
         try {
             keys = WazeTypes.keysInUse();
         } catch (Throwable t) {
-            Log.e(TAG, "Could not find the pack in use", t);
-            ThemePacks.toast("Could not find the pack in use: " + ThemePacks.message(t));
+            Log.e(TAG, "Could not find the theme in use", t);
+            ThemePacks.toast("Could not find the theme in use: " + ThemePacks.message(t));
             return;
         }
         if (keys[0] == null && keys[1] == null && keys[2] == null) {
-            ThemePacks.toast("No pack is in use");
+            ThemePacks.toast("No theme is in use");
             return;
         }
         EditText name = new EditText(this);
         name.setSingleLine();
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        name.setText("My pack");
+        name.setText("My theme");
         new AlertDialog.Builder(this)
-                .setTitle("Name of the pack")
+                .setTitle("Name of the theme")
                 .setView(name)
                 .setPositiveButton("Save", (dialog, button) -> {
                     String chosen = name.getText().toString().trim();
-                    ThemePacks.save(chosen.isEmpty() ? "My pack" : chosen, keys, this::refresh);
+                    ThemePacks.save(chosen.isEmpty() ? "My theme" : chosen, keys, this::refresh);
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -226,7 +226,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
     private void askToDelete(ThemePacks.Pack pack) {
         new AlertDialog.Builder(this)
                 .setTitle("Delete \"" + pack.name() + "\"?")
-                .setMessage("Waze then checks your location for this pack again. "
+                .setMessage("Waze then checks your location for this theme again. "
                         + "The file in the Download folder is kept.")
                 .setPositiveButton("Delete", (dialog, button) -> {
                     ThemePacks.EXECUTOR.execute(() -> ThemePacks.delete(pack));
@@ -268,7 +268,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
                         ThemePacks.toast("Copied \"" + pack.name() + "\"");
                         return;
                     }
-                    ThemePacks.toast("The pack is no longer saved");
+                    ThemePacks.toast("The theme is no longer saved");
                 }
             } catch (Throwable t) {
                 Log.e(TAG, "Could not use the file", t);

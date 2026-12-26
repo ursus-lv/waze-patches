@@ -263,7 +263,7 @@ public final class PatchSettings {
             settings.add(activityRow(MAP_STYLES, "Map styles", MapStylesActivity.class));
         }
         if (hasActivity(ThemePacksActivity.class)) {
-            settings.add(activityRow(THEME_PACKS, "Saved packs", ThemePacksActivity.class));
+            settings.add(activityRow(THEME_PACKS, "Saved themes", ThemePacksActivity.class));
         }
 
         settings.add(Class.forName(SWITCH)

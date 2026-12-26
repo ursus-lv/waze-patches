@@ -69,7 +69,7 @@ public final class ThemePacks {
     private static final long MAX_FILE_SIZE = 200L * 1024 * 1024;
     private static final long MAX_PACK_SIZE = 2048L * 1024 * 1024;
     private static final long MAX_PICTURE_SIZE = 20L * 1024 * 1024;
-    private static final String DOWNLOAD_FOLDER = Environment.DIRECTORY_DOWNLOADS + "/Waze packs";
+    private static final String DOWNLOAD_FOLDER = Environment.DIRECTORY_DOWNLOADS + "/Waze themes";
 
     /** Saving, importing and deleting run here, one at a time. */
     static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
@@ -117,7 +117,7 @@ public final class ThemePacks {
         }
 
         String name() {
-            return description.optString("name", "Waze pack");
+            return description.optString("name", "Waze theme");
         }
 
         List<JSONObject> items() {
@@ -221,7 +221,7 @@ public final class ThemePacks {
                         WazeTypes.resume(continuation, WazeTypes.box(merged));
                     }), result -> merge(result, saved, keys));
         } catch (Throwable t) {
-            Log.e(TAG, "Could not use the saved packs", t);
+            Log.e(TAG, "Could not use the saved themes", t);
             return null;
         }
     }
@@ -288,8 +288,8 @@ public final class ThemePacks {
                 if (page != null) write(new File(saver.pack.folder, PAGE_FILE), page);
                 MAIN.post(saver::next);
             } catch (Throwable t) {
-                Log.e(TAG, "Could not save the pack", t);
-                toast("Could not save the pack: " + message(t));
+                Log.e(TAG, "Could not save the theme", t);
+                toast("Could not save the theme: " + message(t));
                 if (whenDone != null) MAIN.post(whenDone);
             }
         });
@@ -415,8 +415,8 @@ public final class ThemePacks {
             try {
                 toast(keep());
             } catch (Throwable t) {
-                Log.e(TAG, "Could not save the pack", t);
-                toast("Could not save the pack: " + message(t));
+                Log.e(TAG, "Could not save the theme", t);
+                toast("Could not save the theme: " + message(t));
             }
             if (whenDone != null) MAIN.post(whenDone);
         }
@@ -427,7 +427,7 @@ public final class ThemePacks {
             try {
                 if (items.length() == 0) {
                     throw new IOException(answered ? "Waze's server did not give any of its items"
-                            : "Waze did not get the pack from its server");
+                            : "Waze did not get the theme from its server");
                 }
                 // The copy inside Waze comes first, so the pack can be restored even if the other fails.
                 add(pack);
@@ -513,7 +513,7 @@ public final class ThemePacks {
 
     static String fileName(Pack pack) {
         String name = pack.name().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").trim();
-        return (name.isEmpty() ? "Waze pack" : name) + ".zip";
+        return (name.isEmpty() ? "Waze theme" : name) + ".zip";
     }
 
     // endregion
@@ -609,7 +609,7 @@ public final class ThemePacks {
             Pack pack;
             try (ZipFile zip = new ZipFile(file)) {
                 ZipEntry entry = zip.getEntry(DESCRIPTION_FILE);
-                if (entry == null) throw new IOException("This is not a saved Waze pack");
+                if (entry == null) throw new IOException("This is not a saved Waze theme");
                 File json = new File(folder, DESCRIPTION_FILE);
                 extract(zip, entry, json);
                 description = readJson(json);
@@ -617,11 +617,11 @@ public final class ThemePacks {
                 if (page != null) extract(zip, page, new File(folder, PAGE_FILE));
                 int format = description.optInt("format");
                 if (format < 1 || format > FORMAT) {
-                    throw new IOException("This pack was saved by another version of the patch");
+                    throw new IOException("This theme was saved by another version of the patch");
                 }
                 pack = new Pack(folder, description);
                 List<JSONObject> items = pack.items();
-                if (items.size() > MAX_ITEMS) throw new IOException("The pack has too many items");
+                if (items.size() > MAX_ITEMS) throw new IOException("The theme has too many items");
                 Set<String> names = new HashSet<>();
                 for (JSONObject item : items) {
                     String name = item.optString("file");
@@ -635,7 +635,7 @@ public final class ThemePacks {
                     check(item, pack.zip(item));
                 }
             }
-            if (pack.contents().isEmpty()) throw new IOException("The pack is empty");
+            if (pack.contents().isEmpty()) throw new IOException("The theme is empty");
             file.delete();
             add(pack);
             kept = true;
@@ -657,13 +657,13 @@ public final class ThemePacks {
                 if (error == null) {
                     toast("\"" + pack.name() + "\" is in use");
                 } else {
-                    Log.e(TAG, "Waze could not use the pack", error);
+                    Log.e(TAG, "Waze could not use the theme", error);
                     toast("Waze could not use \"" + pack.name() + "\"");
                 }
             });
         } catch (Throwable t) {
-            Log.e(TAG, "Could not restore the pack", t);
-            toast("Could not restore the pack: " + message(t));
+            Log.e(TAG, "Could not restore the theme", t);
+            toast("Could not restore the theme: " + message(t));
         }
     }
 
@@ -722,7 +722,7 @@ public final class ThemePacks {
                     }
                 }
             } catch (Throwable t) {
-                Log.e(TAG, "Could not read the saved packs", t);
+                Log.e(TAG, "Could not read the saved themes", t);
             }
             sort(found);
             packs = found;

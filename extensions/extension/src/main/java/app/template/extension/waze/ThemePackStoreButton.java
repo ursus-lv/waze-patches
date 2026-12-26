@@ -22,9 +22,11 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
- * The "Store pack" button on Waze's theme pages, which are web pages.
+ * The "Store theme" button on Waze's theme pages, which are web pages. It is hidden in the catalog of
+ * themes, which opens a theme in the same web view.
  *
  * It saves every item of the pack. The page gets the list of them from Waze's server when
  * it opens, and keeps it in the state of its React components, where it is read here. The page also
@@ -36,7 +38,11 @@ import java.util.List;
 @SuppressWarnings("unused")
 public final class ThemePackStoreButton {
     private static final String TAG = ThemePacks.TAG;
-    private static final String STORE = "Store pack";
+    private static final String STORE = "Store theme";
+    private static final int CHECK_INTERVAL = 300;
+
+    /** The address of a theme, and not of the catalog. */
+    private static final Pattern THEME_PAGE = Pattern.compile("/(theme|car)-campaign/[^/?#]+");
 
     private static WeakReference<FrameLayout> currentView = new WeakReference<>(null);
     private static WeakReference<Object> currentFragment = new WeakReference<>(null);
@@ -66,7 +72,8 @@ public final class ThemePackStoreButton {
             + "}\n"
             + "return null;\n"
             + "}\n"
-            + "var campaign = name && find(root[name]);\n"
+            + "var fiber = name && root[name];\n"
+            + "var campaign = fiber && (find(fiber) || fiber.alternate && find(fiber.alternate));\n"
             + "if (!campaign) return null;\n"
             + "var items = [];\n"
             + "function add(type, key, item, character) {\n"
@@ -106,10 +113,40 @@ public final class ThemePackStoreButton {
                     Gravity.TOP | Gravity.END);
             int margin = dp(context, 12);
             layout.setMargins(margin, margin, margin, margin);
+            button.setVisibility(View.GONE);
+            button.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                private final Runnable check = new Runnable() {
+                    @Override
+                    public void run() {
+                        showOnThemes(webView, button);
+                        button.postDelayed(this, CHECK_INTERVAL);
+                    }
+                };
+
+                @Override
+                public void onViewAttachedToWindow(View view) {
+                    view.removeCallbacks(check);
+                    view.post(check);
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View view) {
+                    view.removeCallbacks(check);
+                }
+            });
             webView.addView(button, layout);
         } catch (Throwable t) {
-            Log.e(TAG, "could not add the Store pack button", t);
+            Log.e(TAG, "could not add the Store theme button", t);
         }
+    }
+
+    /** The page changes its address without a new load, which Waze is not told about. */
+    private static void showOnThemes(FrameLayout parent, TextView button) {
+        WebView page = findWebView(parent);
+        String address = page == null ? null : page.getUrl();
+        boolean theme = address != null && THEME_PAGE.matcher(address).find();
+        int visibility = theme ? View.VISIBLE : View.GONE;
+        if (button.getVisibility() != visibility) button.setVisibility(visibility);
     }
 
     private static TextView button(Context context) {
@@ -157,7 +194,7 @@ public final class ThemePackStoreButton {
                     item.optString("title"), item.optString("character")));
         }
         if (requests.isEmpty()) {
-            ThemePacks.toast("No pack found on this page. Open a pack and wait until it is shown.");
+            ThemePacks.toast("No theme found on this page. Open a theme and wait until it is shown.");
             storing = false;
             return;
         }
@@ -196,7 +233,7 @@ public final class ThemePackStoreButton {
         } catch (Throwable t) {
             Log.w(TAG, "Could not read the title of the page", t);
         }
-        return "Waze pack";
+        return "Waze theme";
     }
 
     private static int dp(Context context, int value) {
