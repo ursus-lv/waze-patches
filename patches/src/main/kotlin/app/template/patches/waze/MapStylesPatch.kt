@@ -62,7 +62,7 @@ private val mapStylesManifestPatch = patch {
 @Suppress("unused")
 val mapStylesPatch = patch(
     name = "Map styles",
-    description = "Adds a \"Map styles\" page to \"Ursus patch settings\", which edits the main colors " +
+    description = "Adds a \"Map Styles Editor\" page to \"Ursus patch settings\", which edits the main colors " +
         "and widths of the light, dark and map editors styles, and exports and imports all values as a JSON file. " +
         "Also applies \"Patch settings\".",
     default = true

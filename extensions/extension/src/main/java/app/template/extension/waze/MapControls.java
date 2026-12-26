@@ -26,8 +26,7 @@ import java.util.Map;
 /**
  * Draws the vehicle dropdown and the 2D/3D switch under the compass, one below the other.
  *
- * Both have the shape and size of Waze's own vehicle dropdown, and the background of the compass and
- * the other map buttons.
+ * Both have the shape of Waze's own vehicle dropdown, and the width and background of the compass.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
  * The names below are for Waze 5.29.5.0.
@@ -57,15 +56,16 @@ public final class MapControls {
 
     private static final String ARROW = "ridecard_driveto_button_arrow";
 
-    /** The size of the compass and the space that Waze leaves between buttons. */
+    private static final int COMPASS_DP = 56;
+    /** The space that Waze leaves between buttons. */
     private static final int SPACE_DP = 8;
-    private static final float BELOW_COMPASS_DP = 56 + SPACE_DP;
+    private static final float BELOW_COMPASS_DP = COMPASS_DP + SPACE_DP;
 
-    // The size of Waze's vehicle dropdown with an icon in it.
-    private static final int WIDTH_DP = 68;
+    private static final int WIDTH_DP = COMPASS_DP;
+    /** Same as Waze's vehicle dropdown. */
     private static final int HEIGHT_DP = 36;
-    private static final int SIDE_DP = 8;
-    private static final int ICON_DP = 32;
+    private static final int SIDE_DP = 5;
+    private static final int ICON_DP = 30;
     private static final int TEXT_DP = 18;
     /** Same as the other map buttons. */
     private static final int SHADOW_DP = 3;
@@ -86,8 +86,13 @@ public final class MapControls {
     }
 
     /** The patch for the 2D/3D switch changes this to true. */
-    private static boolean hasMapView() {
+    static boolean hasMapView() {
         return false;
+    }
+
+    /** Stays the same until Waze is restarted, as below. */
+    private static boolean showsMapView() {
+        return hasMapView() && PatchSettings.isMapViewEnabled();
     }
 
     /** Stays the same until Waze is restarted, which Compose needs. */
@@ -136,7 +141,7 @@ public final class MapControls {
 
     private static void draw(
             Object modifier, boolean visible, boolean onlyLandscape, float top, Object composer) {
-        if (!showsVehicleDropdown() && !hasMapView()) return;
+        if (!showsVehicleDropdown() && !showsMapView()) return;
         if (!prepare()) return;
         try {
             composables.draw(modifier, visible, onlyLandscape, top, composer);
@@ -207,7 +212,7 @@ public final class MapControls {
 
             vehicleFlow = showsVehicleDropdown()
                     ? flowOf("CONFIG_VALUE_ROUTING_VEHICLE_TYPE_CHOICE") : null;
-            viewFlow = hasMapView() ? flowOf("CONFIG_VALUE_MAP_PERSPECTIVE") : null;
+            viewFlow = showsMapView() ? flowOf("CONFIG_VALUE_MAP_PERSPECTIVE") : null;
             // Fail here if anything that the controls show is missing.
             if (vehicleFlow != null) {
                 for (String vehicle : new String[]{"PRIVATE", "TAXI", "MOTORCYCLE"}) {

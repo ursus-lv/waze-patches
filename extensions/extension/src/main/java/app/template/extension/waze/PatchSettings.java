@@ -8,6 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.util.Log;
 import android.view.View;
 
@@ -16,8 +19,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Settings of the patches, and the "Ursus patch settings" page for them.
@@ -34,6 +39,8 @@ public final class PatchSettings {
 
     private static final String PREFERENCES = "morphe_patch_settings";
     private static final String VEHICLE_DROPDOWN = "vehicle_icon_dropdown";
+    private static final String MAP_VIEW = "map_view_button";
+    private static final String MARKETPLACE = "copilot_marketplace";
     private static final String RAW_GPS = "raw_gps";
     private static final String DEBUG_TOOLS = "debug_tools";
     private static final String DEVELOPER_SETTINGS = "morphe_developer_settings";
@@ -63,7 +70,7 @@ public final class PatchSettings {
     private static final String SWITCH_HANDLER = "com.waze.settings.tree.c.b";
     private static final String SETTING_TYPE = "com.waze.settings.bi";
     private static final String ICON = "com.waze.settings.tree.d";
-    /** i(Integer) makes an icon from a resource. */
+    /** i(Integer) makes an icon from a resource and h(Drawable) from a drawable. */
     private static final String ICONS = "com.waze.settings.tree.a.d";
     private static final String TEXT = "com.waze.ui.aa.n";
     /** d(String) makes a text. */
@@ -101,29 +108,51 @@ public final class PatchSettings {
     private static Object menuIcon;
     private static Object menuAction;
 
-    /** The value that Waze was started with. */
-    private static Boolean vehicleDropdownActive;
+    /** The values that Waze was started with. */
+    private static final Map<String, Boolean> active = new HashMap<>();
 
     private PatchSettings() {
     }
 
+    /** Whether the vehicle dropdown is changed by the patch. */
+    public static boolean isVehicleDropdownEnabled() {
+        return isActive(VEHICLE_DROPDOWN);
+    }
+
+    /** Whether the 2D/3D switch is shown, if its patch is applied. */
+    static boolean isMapViewEnabled() {
+        return isActive(MAP_VIEW);
+    }
+
     /**
-     * Whether the vehicle dropdown is changed by the patch.
-     *
-     * Stays the same until Waze is restarted, because Compose does not allow the patched code to
-     * take another path on a screen that is already shown.
+     * Called by the patch where Waze checks if the marketplace is on. Waze's own value can't be used
+     * for the switch, because Waze's server sets that again at each login.
      */
-    public static synchronized boolean isVehicleDropdownEnabled() {
-        if (vehicleDropdownActive == null) {
-            boolean enabled = true;
+    public static boolean isMarketplaceEnabled() {
+        return isActive(MARKETPLACE);
+    }
+
+    /** As above, with Waze's own value. */
+    public static boolean isMarketplaceEnabled(boolean original) {
+        return original || isMarketplaceEnabled();
+    }
+
+    /**
+     * The value of a switch, which stays the same until Waze is restarted. Compose does not allow
+     * the patched code to take another path on a screen that is already shown.
+     */
+    private static synchronized boolean isActive(String key) {
+        Boolean value = active.get(key);
+        if (value == null) {
+            value = isOnByDefault(key);
             try {
-                enabled = isVehicleDropdownSelected(application());
+                value = isSelected(key);
             } catch (Throwable t) {
                 Log.e(TAG, "Could not read the settings", t);
             }
-            vehicleDropdownActive = enabled;
+            active.put(key, value);
         }
-        return vehicleDropdownActive;
+        return value;
     }
 
     /** Called by the patch for the text of the row in Waze's main menu. */
@@ -233,17 +262,18 @@ public final class PatchSettings {
         Class<?> text = Class.forName(TEXT);
         Class<?> handler = Class.forName(SWITCH_HANDLER);
 
-        Object vehicleDropdown = Class.forName(SWITCH)
-                .getConstructor(String.class, String.class, String.class, handler)
-                .newInstance(VEHICLE_DROPDOWN, "Vehicle icon dropdown", null,
-                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
-                                new VehicleDropdownHandler()));
-        Object description = Class.forName(DESCRIPTION)
-                .getConstructor(String.class, text, boolean.class)
-                .newInstance(VEHICLE_DROPDOWN + "_description", text(
-                        "Shows the vehicle dropdown under the compass, also during a drive, with an "
-                                + "icon. When off, Waze shows its own dropdown. A change needs a "
-                                + "restart of Waze."), false);
+        List<Object> settings = new ArrayList<>(Arrays.asList(
+                restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection always shown"),
+                description(VEHICLE_DROPDOWN,
+                        "Shows the vehicle selection under the compass, also during a drive. When "
+                                + "off, Waze shows its own dropdown. A change needs a restart of "
+                                + "Waze.")));
+        if (MapControls.hasMapView()) {
+            settings.add(restartSwitch(MAP_VIEW, "2D/3D button"));
+            settings.add(description(MAP_VIEW,
+                    "Shows the button for the map view under the compass. A change needs a restart "
+                            + "of Waze."));
+        }
 
         Object rawGps = Class.forName(SWITCH)
                 .getConstructor(String.class, String.class, String.class, handler)
@@ -257,13 +287,19 @@ public final class PatchSettings {
                                 + "the road. Same as typing " + RAW_GPS_COMMAND + " in the search."),
                         false);
 
-        List<Object> settings = new ArrayList<>(Arrays.asList(
-                vehicleDropdown, description, rawGps, rawGpsDescription));
+        settings.add(rawGps);
+        settings.add(rawGpsDescription);
+        settings.add(restartSwitch(MARKETPLACE, "Copilot marketplace"));
+        settings.add(description(MARKETPLACE,
+                "Shows the marketplace in Waze's main menu, also when Waze's server turns it off. "
+                        + "A change needs a restart of Waze."));
         if (hasActivity(MapStylesActivity.class)) {
-            settings.add(activityRow(MAP_STYLES, "Map styles", MapStylesActivity.class));
+            settings.add(activityRow(MAP_STYLES, "Map Styles Editor",
+                    icon("map_scheme_default"), MapStylesActivity.class));
         }
         if (hasActivity(ThemePacksActivity.class)) {
-            settings.add(activityRow(THEME_PACKS, "Saved themes", ThemePacksActivity.class));
+            settings.add(activityRow(THEME_PACKS, "Themes Customization",
+                    textColoredIcon("icon_outline_themes_24px"), ThemePacksActivity.class));
         }
 
         settings.add(Class.forName(SWITCH)
@@ -272,6 +308,7 @@ public final class PatchSettings {
                         Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
                                 new DebugToolsHandler())));
         settings.add(activityRow(DEVELOPER_SETTINGS, "Developer settings",
+                icon("setting_icon_general"),
                 Class.forName(DEVELOPER_SETTINGS_ACTIVITY)));
         settings.add(Class.forName(DESCRIPTION)
                 .getConstructor(String.class, text, boolean.class)
@@ -290,12 +327,28 @@ public final class PatchSettings {
                         pageType, settings);
     }
 
-    private static Object activityRow(String id, String title, Class<?> activity) throws Exception {
+    /** A switch for a value that Waze only reads when it starts. */
+    private static Object restartSwitch(String key, String title) throws Exception {
+        Class<?> handler = Class.forName(SWITCH_HANDLER);
+        return Class.forName(SWITCH)
+                .getConstructor(String.class, String.class, String.class, handler)
+                .newInstance(key, title, null,
+                        Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[]{handler},
+                                new RestartSwitchHandler(key)));
+    }
+
+    private static Object description(String id, String value) throws Exception {
+        return Class.forName(DESCRIPTION)
+                .getConstructor(String.class, Class.forName(TEXT), boolean.class)
+                .newInstance(id + "_description", text(value), false);
+    }
+
+    private static Object activityRow(String id, String title, Object icon, Class<?> activity)
+            throws Exception {
         return Class.forName(ACTIVITY_ROW)
                 .getConstructor(String.class, String.class, Class.forName(TEXT), Class.forName(ICON),
                         Class.class)
-                .newInstance(id, id.toUpperCase(Locale.ROOT), text(title),
-                        icon("setting_icon_general"), activity);
+                .newInstance(id, id.toUpperCase(Locale.ROOT), text(title), icon, activity);
     }
 
     /** The patches for these pages add their activities, and can be left out. */
@@ -318,29 +371,70 @@ public final class PatchSettings {
         return Class.forName(ICONS).getMethod("i", Integer.class).invoke(null, drawable(name));
     }
 
+    /** For the icons that Waze gives the color of the text, which are black themselves. */
+    private static Object textColoredIcon(String name) throws Exception {
+        int id = drawable(name);
+        Drawable icon = id == 0 ? null : application().getDrawable(id);
+        return Class.forName(ICONS).getMethod("h", Drawable.class)
+                .invoke(null, icon == null ? null : new TextColoredIcon(icon.mutate()));
+    }
+
+    /** Takes the color when it is drawn, because Waze's light or dark theme is only known there. */
+    private static final class TextColoredIcon extends InsetDrawable {
+        private int color;
+
+        TextColoredIcon(Drawable icon) {
+            // Settings makes icons as large as the row allows, and the others have space around them.
+            super(icon, icon.getIntrinsicWidth() / 6);
+        }
+
+        @Override
+        @SuppressLint("DiscouragedApi")
+        public void draw(Canvas canvas) {
+            if (getCallback() instanceof View) {
+                Context context = ((View) getCallback()).getContext();
+                int id = context.getResources()
+                        .getIdentifier("content_default", "color", RESOURCE_PACKAGE);
+                int current = id == 0 ? 0xFF808080 : context.getColor(id);
+                // Each change of the tint draws the icon again.
+                if (current != color) {
+                    color = current;
+                    setTint(current);
+                }
+            }
+            super.draw(canvas);
+        }
+    }
+
     /** Returns 0 for a drawable that is not found, which means no icon to Waze's settings as well. */
     @SuppressLint("DiscouragedApi")
     private static int drawable(String name) throws Exception {
         return application().getResources().getIdentifier(name, "drawable", RESOURCE_PACKAGE);
     }
 
-    private static final class VehicleDropdownHandler implements InvocationHandler {
+    private static final class RestartSwitchHandler implements InvocationHandler {
+        private final String key;
+
+        RestartSwitchHandler(String key) {
+            this.key = key;
+        }
+
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
             switch (method.getName()) {
                 case "Q":
-                    return isVehicleDropdownSelected(application());
+                    return isSelected(key);
                 case "S":
                     return true;
                 case "R":
-                    setVehicleDropdown((View) args[0], (Boolean) args[1]);
+                    select(key, (View) args[0], (Boolean) args[1]);
                     return null;
                 case "equals":
                     return proxy == args[0];
                 case "hashCode":
                     return System.identityHashCode(proxy);
                 case "toString":
-                    return "VehicleDropdownHandler";
+                    return "RestartSwitchHandler " + key;
                 default:
                     return null;
             }
@@ -464,10 +558,10 @@ public final class PatchSettings {
                         }));
     }
 
-    private static void setVehicleDropdown(View view, boolean enabled) throws Exception {
+    private static void select(String key, View view, boolean enabled) throws Exception {
         // Written at once, because the restart stops the app before a write in the background is done.
-        preferences(application()).edit().putBoolean(VEHICLE_DROPDOWN, enabled).commit();
-        if (view != null && enabled != isVehicleDropdownEnabled()) {
+        preferences(application()).edit().putBoolean(key, enabled).commit();
+        if (view != null && enabled != isActive(key)) {
             askToRestart(view.getContext(), "The change is saved.");
         }
     }
@@ -493,8 +587,12 @@ public final class PatchSettings {
         Runtime.getRuntime().exit(0);
     }
 
-    private static boolean isVehicleDropdownSelected(Context context) {
-        return preferences(context).getBoolean(VEHICLE_DROPDOWN, true);
+    private static boolean isSelected(String key) throws Exception {
+        return preferences(application()).getBoolean(key, isOnByDefault(key));
+    }
+
+    private static boolean isOnByDefault(String key) {
+        return !MARKETPLACE.equals(key);
     }
 
     private static SharedPreferences preferences(Context context) {

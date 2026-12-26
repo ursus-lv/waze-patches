@@ -70,7 +70,7 @@ public final class ThemePacksActivity extends PatchPageActivity {
 
     private void show(List<ThemePacks.Pack> packs) {
         content.removeAllViews();
-        header("Saved themes", "Restore a theme from any location. To save one, open it in Waze and tap "
+        header("Themes Customization", "Restore a theme from any location. To save one, open it in Waze and tap "
                 + "Store theme.");
 
         LinearLayout actions = new LinearLayout(this);

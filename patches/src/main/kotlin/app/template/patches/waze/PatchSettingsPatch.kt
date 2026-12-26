@@ -9,6 +9,7 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -53,12 +54,57 @@ private const val MENU_ROW = "Lcom/waze/ab/a/a/g;->a(Ljava/lang/String;" +
     "Landroidx/compose/ui/Modifier;ZZJ${MENU_ICON}Lcom/waze/ab/a/a/j;Lg/h/a/a;" +
     "Landroidx/compose/runtime/Composer;II)V"
 
+/** Whether the marketplace is on. Waze's server sets this. */
+private const val MARKETPLACE_CONFIG = "Lcom/waze/config/ConfigValues;->" +
+    "CONFIG_VALUE_COPILOT_MARKETPLACE_GALLERY_ENABLED:Lcom/waze/config/b;"
+
+private const val MENU_CONFIGS_CLASS = "Lcom/waze/main_screen/f;"
+
+/**
+ * Tells the main menu if it has the marketplace when it is created.
+ */
+internal object MarketplaceValueFingerprint : Fingerprint(
+    definingClass = MENU_CONFIGS_CLASS,
+    name = "i",
+    returnType = "Z",
+    parameters = listOf(),
+)
+
+/**
+ * Tells the main menu about later changes of that.
+ */
+internal object MarketplaceFlowFingerprint : Fingerprint(
+    definingClass = MENU_CONFIGS_CLASS,
+    name = "d",
+    returnType = "Lkotlinx/coroutines/b/j;",
+    parameters = listOf(),
+)
+
+/**
+ * Checks for news in the marketplace, for the dot in the main menu.
+ */
+internal object MarketplaceNewsFingerprint : Fingerprint(
+    definingClass = "Lcom/waze/copilot/a/bo;",
+    name = "emit",
+    returnType = "Ljava/lang/Object;",
+)
+
+/** Where a method reads if the marketplace is on. */
+private fun Method.marketplaceIndex(): Int {
+    val index = implementation!!.instructions.indexOfFirst {
+        (it as? ReferenceInstruction)?.reference?.toString() == MARKETPLACE_CONFIG
+    }
+    if (index < 0) throw PatchException("Could not find where Waze checks if the marketplace is on")
+    return index
+}
+
 @Suppress("unused")
 val patchSettingsPatch = patch(
     name = "Patch settings",
     description = "Adds \"Ursus patch settings\" to the main menu of Waze, with switches for " +
-        "the vehicle icon dropdown, the raw GPS location and Waze's debug tools, and a link to " +
-        "Waze's hidden developer settings. Also applies \"Vehicle icon dropdown\".",
+        "the vehicle selection, the 2D/3D button, the raw GPS location, the Copilot marketplace and " +
+        "Waze's debug tools, and a link to Waze's hidden developer settings. " +
+        "Also applies \"Vehicle icon dropdown\".",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
@@ -99,6 +145,55 @@ val patchSettingsPatch = patch(
                     move-result-object v$action
                     check-cast v$action, Lg/h/a/a;
                     invoke-static/range { v$title .. v$last }, $MENU_ROW
+                """
+            )
+        }
+
+        MarketplaceValueFingerprint.method.apply {
+            marketplaceIndex()
+            addInstructions(
+                0,
+                """
+                    invoke-static { }, $EXTENSION_CLASS->isMarketplaceEnabled()Z
+                    move-result v0
+                    if-eqz v0, :original
+                    return v0
+                    :original
+                    nop
+                """
+            )
+        }
+
+        MarketplaceFlowFingerprint.method.apply {
+            marketplaceIndex()
+            // A StateFlow that is always true.
+            addInstructions(
+                0,
+                """
+                    invoke-static { }, $EXTENSION_CLASS->isMarketplaceEnabled()Z
+                    move-result v0
+                    if-eqz v0, :original
+                    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+                    invoke-static { v0 }, Lkotlinx/coroutines/b/cg;->b(Ljava/lang/Object;)Lkotlinx/coroutines/b/bk;
+                    move-result-object v0
+                    return-object v0
+                    :original
+                    nop
+                """
+            )
+        }
+
+        MarketplaceNewsFingerprint.method.apply {
+            val instructions = implementation!!.instructions.toList()
+            val start = marketplaceIndex()
+            val index = start + instructions.drop(start).indexOfFirst { it.opcode == Opcode.MOVE_RESULT }
+            if (index < start) throw PatchException("Could not find the value of the marketplace")
+            val value = (instructions[index] as OneRegisterInstruction).registerA
+            addInstructions(
+                index + 1,
+                """
+                    invoke-static/range { v$value .. v$value }, $EXTENSION_CLASS->isMarketplaceEnabled(Z)Z
+                    move-result v$value
                 """
             )
         }
