@@ -34,6 +34,8 @@ val vehiclePillPatch = patch(
         "the selected vehicle.",
     default = true
 ) {
+    category("Map controls")
+
     compatibleWith(COMPATIBILITY_WAZE)
 
     dependsOn(mapControlsPatch)

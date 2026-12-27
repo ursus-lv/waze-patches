@@ -67,6 +67,8 @@ val mapStylesPatch = patch(
         "Also applies \"Patch settings\".",
     default = true
 ) {
+    category("Themes & map styles")
+
     compatibleWith(COMPATIBILITY_WAZE)
 
     dependsOn(patchSettingsPatch, mapStylesManifestPatch)

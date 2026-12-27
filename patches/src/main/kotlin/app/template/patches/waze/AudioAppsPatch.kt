@@ -229,6 +229,8 @@ val audioAppsPatch = patch(
         "\"Ursus patch settings\". Also applies \"Patch settings\".",
     default = true
 ) {
+    category("Audio")
+
     compatibleWith(COMPATIBILITY_WAZE)
 
     dependsOn(patchSettingsPatch, audioAppsManifestPatch)

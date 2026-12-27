@@ -91,6 +91,8 @@ val themePacksPatch = patch(
         "without a check of the location. Also applies \"Patch settings\".",
     default = true
 ) {
+    category("Themes & map styles")
+
     compatibleWith(COMPATIBILITY_WAZE)
 
     dependsOn(patchSettingsPatch, themePacksManifestPatch)

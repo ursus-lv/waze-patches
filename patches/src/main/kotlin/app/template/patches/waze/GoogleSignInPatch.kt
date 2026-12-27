@@ -86,6 +86,8 @@ val googleSignInPatch = patch(
         "Morphe's MicroG (MicroG RE) must be installed.",
     default = true
 ) {
+    category("Account")
+
     compatibleWith(COMPATIBILITY_WAZE)
 
     dependsOn(googleSignInManifestPatch)

@@ -22,6 +22,8 @@ val mapViewTogglePatch = patch(
         "3D, Auto or 2D.",
     default = true
 ) {
+    category("Map controls")
+
     compatibleWith(COMPATIBILITY_WAZE)
 
     dependsOn(mapControlsPatch)
