@@ -100,10 +100,10 @@ private object HasDeveloperSettingsFingerprint : Fingerprint(
 
 @Suppress("unused")
 val marketplacePatch = patch(
-    name = "Sidekicks Marketplace switch",
+    name = "Sidekicks Marketplace",
     description = NEEDS_PATCH_SETTINGS +
-        "Adds a switch to \"Ursus patch settings\" that shows \"Pick a sidekick\" in Waze's main menu, also when " +
-        "Waze's server turns it off. It is off at first.",
+        "Shows \"Pick a sidekick\" in Waze's main menu, also when Waze's server turns it off. A switch in " +
+        "\"Ursus patch settings\" can turn this off.",
     default = true
 ) {
     category("Extras")

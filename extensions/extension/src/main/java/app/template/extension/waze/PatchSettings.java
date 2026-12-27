@@ -152,7 +152,7 @@ public final class PatchSettings {
     private static synchronized boolean isActive(String key) {
         Boolean value = active.get(key);
         if (value == null) {
-            value = isOnByDefault(key);
+            value = true;
             try {
                 value = isSelected(key);
             } catch (Throwable t) {
@@ -629,12 +629,9 @@ public final class PatchSettings {
         Runtime.getRuntime().exit(0);
     }
 
+    /** Everything is on until it is turned off, because its patch was selected. */
     private static boolean isSelected(String key) throws Exception {
-        return preferences(application()).getBoolean(key, isOnByDefault(key));
-    }
-
-    private static boolean isOnByDefault(String key) {
-        return !MARKETPLACE.equals(key);
+        return preferences(application()).getBoolean(key, true);
     }
 
     private static SharedPreferences preferences(Context context) {
