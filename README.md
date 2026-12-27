@@ -8,9 +8,9 @@ Currently has patches for Waze: map controls, a map style editor, saved themes, 
 
 ### How to use these patches
 
-Click the button below, or manually add this repo url to Morphe Manager: https://github.com/ursus-lv/morphe-patches
+Click the button below, or manually add this repo url to Morphe Manager: https://github.com/ursus-lv/waze-patches
 
-<a href="https://morphe.software/add-source?github=ursus-lv/morphe-patches">
+<a href="https://morphe.software/add-source?github=ursus-lv/waze-patches">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 

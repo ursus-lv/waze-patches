@@ -16,7 +16,7 @@ patches {
     about {
         name = "ursus-lv patches"
         description = "Patches for Waze"
-        source = "https://github.com/ursus-lv/morphe-patches"
+        source = "https://github.com/ursus-lv/waze-patches"
         author = "ursus-lv"
         contact = "na"
         website = "na"
