@@ -224,9 +224,10 @@ private val audioAppsManifestPatch = patch {
 @Suppress("unused")
 val audioAppsPatch = patch(
     name = "Any audio app",
-    description = "Lets Waze's audio player control almost any audio app that works with Android Auto. Choose " +
+    description = "Needs \"Patch settings\", which is added automatically if it is not selected.\n\n" +
+        "Lets Waze's audio player control almost any audio app that works with Android Auto. Choose " +
         "the apps with \"Add app\" in the audio player, or on the \"Audio Apps\" page in " +
-        "\"Ursus patch settings\". Also applies \"Patch settings\".",
+        "\"Ursus patch settings\".",
     default = true
 ) {
     category("Audio")
