@@ -1,10 +1,10 @@
 # 🧩 ursus-lv patches
 
-Android app patches for use with Morphe. This is not an official Morphe project.
+Android app patches for use with Morphe. This is not an official Morphe project, and it is not affiliated with Waze or Google.
 
 ## ❓ About
 
-Currently has patches for Waze. The supported Waze version is listed for each patch.
+Currently has patches for Waze: map controls, a map style editor, saved themes, any audio app in the audio player, Google sign-in and more. Each patch supports only the Waze version it lists.
 
 ### How to use these patches
 
