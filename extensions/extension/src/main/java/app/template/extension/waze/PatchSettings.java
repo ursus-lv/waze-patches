@@ -285,10 +285,12 @@ public final class PatchSettings {
         // An empty text leaves a gap between the pages above and the switches below.
         if (!settings.isEmpty()) settings.add(description(GAP, ""));
 
-        settings.add(restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection button"));
-        settings.add(description(VEHICLE_DROPDOWN,
-                "Shows the vehicle selection under the compass, also during a drive. When off, Waze "
-                        + "shows its own dropdown. A change needs a restart of Waze."));
+        if (MapControls.hasVehicleDropdown()) {
+            settings.add(restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection button"));
+            settings.add(description(VEHICLE_DROPDOWN,
+                    "Shows the vehicle selection under the compass, also during a drive. When off, "
+                            + "Waze shows its own dropdown. A change needs a restart of Waze."));
+        }
         if (MapControls.hasMapView()) {
             settings.add(restartSwitch(MAP_VIEW, "2D/3D button"));
             settings.add(description(MAP_VIEW,

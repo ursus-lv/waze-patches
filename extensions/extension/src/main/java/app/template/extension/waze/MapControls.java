@@ -78,7 +78,7 @@ public final class MapControls {
     }
 
     /** The patch for the vehicle dropdown changes this to true. */
-    private static boolean hasVehicleDropdown() {
+    static boolean hasVehicleDropdown() {
         return false;
     }
 
