@@ -163,6 +163,26 @@ public final class PatchSettings {
         return value;
     }
 
+    /** The patch for the marketplace switch changes this to true. */
+    private static boolean hasMarketplace() {
+        return false;
+    }
+
+    /** The patch for the raw GPS switch changes this to true. */
+    private static boolean hasRawGps() {
+        return false;
+    }
+
+    /** The patch for the debug logging switch changes this to true. */
+    private static boolean hasDebugLogging() {
+        return false;
+    }
+
+    /** The patch for the developer settings row changes this to true. */
+    private static boolean hasDeveloperSettings() {
+        return false;
+    }
+
     /** Called by the patch for the text of the row in Waze's main menu. */
     public static String menuTitle() {
         return PAGE_TITLE;
@@ -283,7 +303,8 @@ public final class PatchSettings {
         }
 
         // An empty text leaves a gap between the pages above and the switches below.
-        if (!settings.isEmpty()) settings.add(description(GAP, ""));
+        int pages = settings.size();
+        if (pages > 0) settings.add(description(GAP, ""));
 
         if (MapControls.hasVehicleDropdown()) {
             settings.add(restartSwitch(VEHICLE_DROPDOWN, "Vehicle selection button"));
@@ -297,27 +318,42 @@ public final class PatchSettings {
                     "Shows the button for the map view under the compass. A change needs a restart "
                             + "of Waze."));
         }
-        settings.add(restartSwitch(MARKETPLACE, "Sidekicks Marketplace"));
-        settings.add(description(MARKETPLACE,
-                "Shows \"Pick a sidekick\" in Waze's main menu, also when Waze's server turns it "
-                        + "off. A change needs a restart of Waze."));
+        if (hasMarketplace()) {
+            settings.add(restartSwitch(MARKETPLACE, "Sidekicks Marketplace"));
+            settings.add(description(MARKETPLACE,
+                    "Shows \"Pick a sidekick\" in Waze's main menu, also when Waze's server turns it "
+                            + "off. A change needs a restart of Waze."));
+        }
 
-        settings.add(switchRow(RAW_GPS, "Raw GPS location", new CommandSwitchHandler(
-                () -> isConfigOn(RAW_GPS_CONFIG), () -> RAW_GPS_COMMAND, 0)));
-        settings.add(description(RAW_GPS,
-                "Also shows on the map where the GPS places you, before Waze moves you onto the "
-                        + "road. Same as typing " + RAW_GPS_COMMAND + " in the search."));
-        settings.add(switchRow(DEBUG_LOGGING, "Debug logging", new CommandSwitchHandler(
-                () -> (Long) configValue(LOG_LEVEL_CONFIG) < LOG_LEVEL_WARNING,
-                () -> DEBUG_LOGGING_COMMAND, DEBUG_LOGGING_DELAY_MS)));
-        settings.add(description(DEBUG_LOGGING,
-                "Lets Waze write more to its log, and record a GPS track to a file. Same as typing "
-                        + DEBUG_LOGGING_COMMAND + " in the search."));
-        settings.add(activityRow(DEVELOPER_SETTINGS, "Developer settings",
-                icon("setting_icon_general"),
-                Class.forName(DEVELOPER_SETTINGS_ACTIVITY)));
-        settings.add(description(DEVELOPER_SETTINGS,
-                "Opens Waze's list of internal settings. A wrong value there can break Waze."));
+        if (hasRawGps()) {
+            settings.add(switchRow(RAW_GPS, "Raw GPS location", new CommandSwitchHandler(
+                    () -> isConfigOn(RAW_GPS_CONFIG), () -> RAW_GPS_COMMAND, 0)));
+            settings.add(description(RAW_GPS,
+                    "Also shows on the map where the GPS places you, before Waze moves you onto the "
+                            + "road. Same as typing " + RAW_GPS_COMMAND + " in the search."));
+        }
+        if (hasDebugLogging()) {
+            settings.add(switchRow(DEBUG_LOGGING, "Debug logging", new CommandSwitchHandler(
+                    () -> (Long) configValue(LOG_LEVEL_CONFIG) < LOG_LEVEL_WARNING,
+                    () -> DEBUG_LOGGING_COMMAND, DEBUG_LOGGING_DELAY_MS)));
+            settings.add(description(DEBUG_LOGGING,
+                    "Lets Waze write more to its log, and record a GPS track to a file. Same as typing "
+                            + DEBUG_LOGGING_COMMAND + " in the search."));
+        }
+        if (hasDeveloperSettings()) {
+            settings.add(activityRow(DEVELOPER_SETTINGS, "Developer settings",
+                    icon("setting_icon_general"),
+                    Class.forName(DEVELOPER_SETTINGS_ACTIVITY)));
+            settings.add(description(DEVELOPER_SETTINGS,
+                    "Opens Waze's list of internal settings. A wrong value there can break Waze."));
+        }
+
+        if (settings.isEmpty()) {
+            settings.add(description(GAP, "None of the selected patches has settings."));
+        } else if (pages > 0 && settings.size() == pages + 1) {
+            // Only pages, so there is nothing to keep apart.
+            settings.remove(pages);
+        }
 
         // The type of a page is the first constant. Waze passes no name for its statistics on its
         // own test page either, and then does not report that the page is used.
