@@ -26,7 +26,7 @@ import java.lang.reflect.Constructor;
  * sign-in screen returns its result in the format that Waze already reads after that step.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names below are for Waze 5.29.5.0.
+ * The names that differ between the supported versions are chosen with {@link WazeNames}.
  */
 @SuppressWarnings("unused")
 public final class GoogleSignIn {
@@ -116,7 +116,7 @@ public final class GoogleSignIn {
     private static String scopes() throws Exception {
         Object config = Class.forName("com.waze.config.ConfigValues")
                 .getField("CONFIG_VALUE_SIGNUP_UID_GOOGLE_LOGIN_SCOPES").get(null);
-        return (String) config.getClass().getMethod("b").invoke(config);
+        return (String) config.getClass().getMethod(PatchSettings.CONFIG_VALUE_GET).invoke(config);
     }
 
     private static String serverClientId() throws Exception {

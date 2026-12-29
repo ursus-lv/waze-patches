@@ -2,9 +2,6 @@ package app.template.patches.waze
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.ApkFileType
-import app.morphe.patcher.patch.AppTarget
-import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
@@ -17,20 +14,14 @@ private const val EXTENSION_CLASS = "Lapp/template/extension/waze/PatchSettings;
 private const val NEEDS_PATCH_SETTINGS =
     "Needs \"Patch settings\", which is added automatically if it is not selected.\n\n"
 
-private val COMPATIBILITY_WAZE = Compatibility(
-    name = "Waze",
-    packageName = "com.waze",
-    apkFileType = ApkFileType.APKM,
-    appIconColor = 0x34CCFF,
-    // The class names used here are minified, so other versions need to be checked first.
-    targets = listOf(AppTarget(version = "5.29.5.0"))
-)
-
 /** Whether the marketplace is on. Waze's server sets this. */
 private const val MARKETPLACE_CONFIG = "Lcom/waze/config/ConfigValues;->" +
     "CONFIG_VALUE_COPILOT_MARKETPLACE_GALLERY_ENABLED:Lcom/waze/config/b;"
 
 private const val MENU_CONFIGS_CLASS = "Lcom/waze/main_screen/f;"
+
+/** Kotlin's Flow. */
+private const val FLOW = "Lkotlinx/coroutines/b/j;"
 
 /**
  * Tells the main menu if it has the marketplace when it is created.
@@ -48,7 +39,7 @@ internal object MarketplaceValueFingerprint : Fingerprint(
 internal object MarketplaceFlowFingerprint : Fingerprint(
     definingClass = MENU_CONFIGS_CLASS,
     name = "d",
-    returnType = "Lkotlinx/coroutines/b/j;",
+    returnType = FLOW,
     parameters = listOf(),
 )
 
@@ -132,16 +123,13 @@ val marketplacePatch = patch(
 
         MarketplaceFlowFingerprint.method.apply {
             marketplaceIndex()
-            // A StateFlow that is always true.
             addInstructions(
                 0,
                 """
-                    invoke-static { }, $EXTENSION_CLASS->isMarketplaceEnabled()Z
-                    move-result v0
-                    if-eqz v0, :original
-                    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
-                    invoke-static { v0 }, Lkotlinx/coroutines/b/cg;->b(Ljava/lang/Object;)Lkotlinx/coroutines/b/bk;
+                    invoke-static { }, $EXTENSION_CLASS->marketplaceFlow()Ljava/lang/Object;
                     move-result-object v0
+                    if-eqz v0, :original
+                    check-cast v0, $FLOW
                     return-object v0
                     :original
                     nop

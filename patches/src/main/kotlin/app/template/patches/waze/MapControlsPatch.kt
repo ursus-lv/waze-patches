@@ -17,17 +17,20 @@ private const val EXTENSION_CLASS = "Lapp/template/extension/waze/MapControls;"
 private const val PRE_DRIVE_CLASS = "Lcom/waze/main_screen/t/al;"
 private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
 
-/** The composable that draws the compass. */
-private const val DRAW_COMPASS_CLASS = "Lcom/waze/main_screen/b/d/f;"
-private const val DRAW_COMPASS = "$DRAW_COMPASS_CLASS->b(Lcom/waze/main_screen/c/a/f;" +
-    "Landroidx/compose/ui/Modifier;ZILandroidx/compose/runtime/Composer;I)V"
-
 /**
- * Draws the compass.
+ * Draws the compass. Its class and name differ between the versions of Waze. The patch passes all of
+ * its parameters on, so these must stay the same.
  */
 private object CompassFingerprint : Fingerprint(
-    definingClass = DRAW_COMPASS_CLASS,
     returnType = "V",
+    parameters = listOf(
+        "Lcom/waze/main_screen/c/a/f;",
+        "Landroidx/compose/ui/Modifier;",
+        "Z",
+        "I",
+        "Landroidx/compose/runtime/Composer;",
+        "I",
+    ),
     strings = listOf("com.waze.main_screen.compass.presentation.Compass (Compass.kt:48)"),
 )
 
@@ -104,6 +107,8 @@ internal val mapControlsPatch = patch {
     extendWith("extensions/extension.mpe")
 
     execute {
+        val drawCompass = CompassFingerprint.method.smali
+
         // Waze skips the compass if it is turned off. The controls must stay, so instead Waze always
         // goes on to the compass, and the compass itself draws nothing if it is off.
         CompassFingerprint.method.addInstructions(
@@ -125,7 +130,7 @@ internal val mapControlsPatch = patch {
             fingerprint.method.apply {
                 val instructions = implementation!!.instructions.toList()
                 val compassIndex = instructions.indexOfFirst {
-                    (it as? ReferenceInstruction)?.reference?.toString() == DRAW_COMPASS
+                    (it as? ReferenceInstruction)?.reference?.toString() == drawCompass
                 }
                 if (compassIndex < 0) throw PatchException("Could not find where Waze draws the compass")
                 val call = instructions[compassIndex] as RegisterRangeInstruction

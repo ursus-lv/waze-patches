@@ -28,7 +28,7 @@ import java.util.Map;
  * Both have the shape of Waze's own vehicle dropdown, and the width and background of the compass.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names below are for Waze 5.29.5.0.
+ * The names that differ between the supported versions are chosen with {@link WazeNames}.
  */
 @SuppressWarnings("unused")
 public final class MapControls {
@@ -37,15 +37,26 @@ public final class MapControls {
     /** Name of the resource package, which stays the same if the app's package name is changed. */
     private static final String RESOURCE_PACKAGE = "com.waze";
 
-    /** ConfigManager, where c() returns the instance, e(key) reads a text and t(key, text) sets it. */
+    /** ConfigManager, where c() returns the instance, and e(key) reads a text. */
     private static final String CONFIG_MANAGER = "com.waze.ConfigManager";
+    /** Sets the text of a key. */
+    private static final String CONFIG_MANAGER_SET = WazeNames.pick("t", "s");
     private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
+    /** Returns the StateFlow of a configuration value. */
+    private static final String CONFIG_FLOW = WazeNames.pick("l", "k");
+    private static final String STATE_FLOW =
+            WazeNames.pick("kotlinx.coroutines.b.cd", "kotlinx.coroutines.b.ce");
+    private static final String COROUTINE_CONTEXT = WazeNames.pick("g.d.k", "g.d.j");
+    /** Has a composable that returns the colors of Waze's current theme. */
+    private static final String THEME = WazeNames.pick("com.waze.uid.r", "com.waze.speech.l");
+    private static final String THEME_COLORS = WazeNames.pick("d", "f");
     /** Kotlin's Function1. */
     private static final String FUNCTION1 = "g.h.a.l";
     /** b.a() returns an object of type a, where c(id, arguments) returns a text in Waze's language. */
     private static final String STRINGS = "com.waze.shared_infra.o.";
     /** Holds which quick settings page is open. c(page, origin) opens one. */
-    private static final String QUICK_SETTINGS = "com.waze.settings.gr";
+    private static final String QUICK_SETTINGS =
+            WazeNames.pick("com.waze.settings.gr", "com.waze.settings.gq");
 
     /** The values that Waze's settings write, in the order of the options there. */
     private static final String[] VIEWS = {"3D manual", "AUTO", "2D"};
@@ -185,8 +196,8 @@ public final class MapControls {
             // StateFlow, CoroutineContext.
             collectAsState = Class.forName("androidx.compose.runtime.SnapshotStateKt").getMethod(
                     "collectAsState",
-                    Class.forName("kotlinx.coroutines.b.cd"),
-                    Class.forName("g.d.k"),
+                    Class.forName(STATE_FLOW),
+                    Class.forName(COROUTINE_CONTEXT),
                     Class.forName("androidx.compose.runtime.SnapshotMutationPolicy"),
                     composer, int.class, int.class);
             stateValue = Class.forName("androidx.compose.runtime.State").getMethod("getValue");
@@ -202,7 +213,7 @@ public final class MapControls {
                             int.class, int.class);
 
             // The colors of Waze's current theme, light or dark.
-            colors = Class.forName("com.waze.uid.r").getMethod("d", composer);
+            colors = Class.forName(THEME).getMethod(THEME_COLORS, composer);
             // The background of the compass and the other buttons.
             backgroundColor = colors.getReturnType().getMethod("j");
             textColor = colors.getReturnType().getMethod("o");
@@ -229,7 +240,7 @@ public final class MapControls {
 
         private static Object flowOf(String key) throws Exception {
             Object config = configKey(key);
-            return config.getClass().getMethod("l").invoke(config);
+            return config.getClass().getMethod(CONFIG_FLOW).invoke(config);
         }
 
         void draw(Object modifier, boolean visible, boolean onlyLandscape, float top, Object composer)
@@ -402,7 +413,7 @@ public final class MapControls {
             Object manager = Class.forName(CONFIG_MANAGER).getMethod("c").invoke(null);
             Object key = configKey("CONFIG_VALUE_MAP_PERSPECTIVE");
             Object view = manager.getClass().getMethod("e", key.getClass()).invoke(manager, key);
-            manager.getClass().getMethod("t", key.getClass(), String.class)
+            manager.getClass().getMethod(CONFIG_MANAGER_SET, key.getClass(), String.class)
                     .invoke(manager, key, VIEWS[(optionOf(view) + 1) % VIEWS.length]);
         } catch (Throwable t) {
             Log.e(TAG, "Could not switch the map view", t);

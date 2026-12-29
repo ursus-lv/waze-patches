@@ -40,7 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * answer for the apps that the user picks.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names below are for Waze 5.29.5.0.
+ * The names that differ between the supported versions are chosen with {@link WazeNames}.
  */
 @SuppressWarnings("unused")
 public final class AudioApps {
@@ -59,8 +59,12 @@ public final class AudioApps {
     private static final String PARTNER = "com.waze.sdk.av";
     /** The list of audio apps. t(int, String) returns if an app with these rights is shown. */
     private static final String PARTNERS = "com.waze.sdk.aw";
-    /** d() returns the only instance, O() connects an app, z() shows the list again. */
-    private static final String MANAGER = "com.waze.sdk.bg";
+    /** d() returns the only instance. */
+    private static final String MANAGER = WazeNames.pick("com.waze.sdk.bg", "com.waze.sdk.be");
+    /** Connects an app. */
+    private static final String MANAGER_CONNECT = WazeNames.pick("O", "M");
+    /** Shows the list again. */
+    private static final String MANAGER_REFRESH = WazeNames.pick("z", "y");
     /** The right to be controlled by Waze, without any right to get data from Waze. */
     private static final int AUDIO_ONLY = 0x200000;
     /** For the buttons of the player, which are on a dark background. */
@@ -302,7 +306,7 @@ public final class AudioApps {
             if (!isPicked && partner != null) partner.getClass().getMethod("e").invoke(partner);
             // Waze reads its list again, and the patch changes it then.
             Object manager = manager();
-            manager.getClass().getMethod("z").invoke(manager);
+            manager.getClass().getMethod(MANAGER_REFRESH).invoke(manager);
         } catch (Throwable t) {
             Log.e(TAG, "Could not change the audio apps", t);
             ThemePacks.toast("Could not change the audio apps");
@@ -342,7 +346,7 @@ public final class AudioApps {
             Bundle options = new Bundle();
             options.putInt("themeColor", PLAYER_COLOR);
             Object manager = manager();
-            Method connect = manager.getClass().getDeclaredMethod("O", Resources.class, String.class,
+            Method connect = manager.getClass().getDeclaredMethod(MANAGER_CONNECT, Resources.class, String.class,
                     String.class, Bundle.class, Messenger.class);
             connect.setAccessible(true);
             return (Boolean) connect.invoke(manager, PatchSettings.application().getResources(),

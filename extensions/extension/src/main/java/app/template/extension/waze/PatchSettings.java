@@ -32,7 +32,7 @@ import java.util.Map;
  * Waze shows and opens it.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names below are for Waze 5.29.5.0.
+ * The names that differ between the supported versions are chosen with {@link WazeNames}.
  */
 @SuppressWarnings("unused")
 public final class PatchSettings {
@@ -71,19 +71,27 @@ public final class PatchSettings {
     private static final String ACTIVITY_ROW = "com.waze.settings.tree.d.j";
     /** Q() returns the value of a switch, S(View, boolean) allows a change and R(View, boolean) makes it. */
     private static final String SWITCH_HANDLER = "com.waze.settings.tree.c.b";
-    private static final String SETTING_TYPE = "com.waze.settings.bi";
+    private static final String SETTING_TYPE =
+            WazeNames.pick("com.waze.settings.bi", "com.waze.settings.bj");
     private static final String ICON = "com.waze.settings.tree.d";
-    /** i(Integer) makes an icon from a resource and h(Drawable) from a drawable. */
-    private static final String ICONS = "com.waze.settings.tree.a.d";
+    /** Has methods that make an icon from a resource (Integer) and from a Drawable. */
+    private static final String ICONS =
+            WazeNames.pick("com.waze.settings.tree.a.d", "com.waze.reports_v2.presentation.a.g");
+    private static final String ICONS_FROM_RESOURCE = WazeNames.pick("i", "n");
+    private static final String ICONS_FROM_DRAWABLE = WazeNames.pick("h", "m");
     private static final String TEXT = "com.waze.ui.aa.n";
-    /** d(String) makes a text. */
-    private static final String TEXTS = "com.waze.ui.ab.b";
+    /** Has a method that makes a text from a String. */
+    private static final String TEXTS = WazeNames.pick("com.waze.ui.ab.b", "com.waze.ui.t.h");
+    private static final String TEXTS_FROM_STRING = WazeNames.pick("d", "f");
 
-    /** l(page, origin, boolean) opens a page of Waze's settings. */
-    private static final String OPEN_SETTINGS = "com.waze.search.e.ae";
+    /** Has a method (page, origin, boolean) that opens a page of Waze's settings. */
+    private static final String OPEN_SETTINGS =
+            WazeNames.pick("com.waze.search.e.ae", "com.waze.reports_v2.a.a.a.d");
+    private static final String OPEN_SETTINGS_PAGE = WazeNames.pick("l", "i");
     /** The icon of a row in the main menu. */
     private static final String MENU_ICON = "com.waze.ab.a.a.a";
-    private static final String MENU_ICON_PROPERTIES = "com.waze.ab.a.s";
+    private static final String MENU_ICON_PROPERTIES =
+            WazeNames.pick("com.waze.ab.a.s", "com.waze.ab.a.t");
     private static final String DP = "androidx.compose.ui.unit.Dp";
     private static final String IMAGE = "com.waze.ui.aa.i";
     /** An image from a resource. */
@@ -92,8 +100,10 @@ public final class PatchSettings {
     private static final String FUNCTION0 = "g.h.a.a";
 
     private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
-    /** A value of Waze's configuration. b() returns it. */
-    private static final String CONFIG_VALUE = "com.waze.config.f";
+    /** A value of Waze's configuration. */
+    private static final String CONFIG_VALUE = WazeNames.pick("com.waze.config.f", "com.waze.config.e");
+    /** Returns the value. */
+    static final String CONFIG_VALUE_GET = WazeNames.pick("b", "c");
     private static final String RAW_GPS_CONFIG = "CONFIG_VALUE_GPS_SHOW_RAW_GPS";
     /** 0 is debug, 1 info, 2 warning, 3 error. */
     private static final String LOG_LEVEL_CONFIG = "CONFIG_VALUE_GENERAL_LOG_LEVEL";
@@ -112,6 +122,10 @@ public final class PatchSettings {
     /** Turns debug logging on or off. Waze does that half a second after the command. */
     private static final String DEBUG_LOGGING_COMMAND = "2##2";
     private static final long DEBUG_LOGGING_DELAY_MS = 1500;
+
+    /** b(Object) makes a StateFlow. */
+    private static final String STATE_FLOWS =
+            WazeNames.pick("kotlinx.coroutines.b.cg", "kotlinx.coroutines.b.ch");
 
     private static Object menuIcon;
     private static Object menuAction;
@@ -143,6 +157,17 @@ public final class PatchSettings {
     /** As above, with Waze's own value. */
     public static boolean isMarketplaceEnabled(boolean original) {
         return original || isMarketplaceEnabled();
+    }
+
+    /** As above, for a flow of the value. Returns null to let Waze use its own one. */
+    public static Object marketplaceFlow() {
+        if (!isMarketplaceEnabled()) return null;
+        try {
+            return Class.forName(STATE_FLOWS).getMethod("b", Object.class).invoke(null, true);
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not turn the marketplace on", t);
+            return null;
+        }
     }
 
     /**
@@ -236,7 +261,7 @@ public final class PatchSettings {
 
     private static void openPage() {
         try {
-            Class.forName(OPEN_SETTINGS).getMethod("l", String.class, String.class, boolean.class)
+            Class.forName(OPEN_SETTINGS).getMethod(OPEN_SETTINGS_PAGE, String.class, String.class, boolean.class)
                     .invoke(null, PAGE_PATH, "MAP", false);
         } catch (Throwable t) {
             Log.e(TAG, "Could not open the settings page", t);
@@ -407,18 +432,18 @@ public final class PatchSettings {
     }
 
     private static Object text(String value) throws Exception {
-        return Class.forName(TEXTS).getMethod("d", String.class).invoke(null, value);
+        return Class.forName(TEXTS).getMethod(TEXTS_FROM_STRING, String.class).invoke(null, value);
     }
 
     private static Object icon(String name) throws Exception {
-        return Class.forName(ICONS).getMethod("i", Integer.class).invoke(null, drawable(name));
+        return Class.forName(ICONS).getMethod(ICONS_FROM_RESOURCE, Integer.class).invoke(null, drawable(name));
     }
 
     /** For the icons that Waze gives the color of the text, which are black themselves. */
     private static Object textColoredIcon(String name) throws Exception {
         int id = drawable(name);
         Drawable icon = id == 0 ? null : application().getDrawable(id);
-        return Class.forName(ICONS).getMethod("h", Drawable.class)
+        return Class.forName(ICONS).getMethod(ICONS_FROM_DRAWABLE, Drawable.class)
                 .invoke(null, icon == null ? null : new TextColoredIcon(icon.mutate()));
     }
 
@@ -574,7 +599,7 @@ public final class PatchSettings {
     }
 
     private static Object configValue(String name) throws Exception {
-        return Class.forName(CONFIG_VALUE).getMethod("b").invoke(config(name));
+        return Class.forName(CONFIG_VALUE).getMethod(CONFIG_VALUE_GET).invoke(config(name));
     }
 
     /** Waze calls back on the main thread. */

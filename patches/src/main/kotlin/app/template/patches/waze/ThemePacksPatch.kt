@@ -3,9 +3,6 @@ package app.template.patches.waze
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.ApkFileType
-import app.morphe.patcher.patch.AppTarget
-import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
@@ -25,15 +22,6 @@ private const val CONTINUATION = "Lg/d/e;"
 
 private const val WEB_VIEW = "Lcom/waze/sharedui/web/WazeWebView;"
 private const val THEME_FRAGMENT = "Lcom/waze/copilot/presentation/n;"
-
-private val COMPATIBILITY_WAZE = Compatibility(
-    name = "Waze",
-    packageName = "com.waze",
-    apkFileType = ApkFileType.APKM,
-    appIconColor = 0x34CCFF,
-    // The class names used here are minified, so other versions need to be checked first.
-    targets = listOf(AppTarget(version = "5.29.5.0"))
-)
 
 /**
  * Asks the server to describe a car, a mood and a voice. The server refuses if the items are not

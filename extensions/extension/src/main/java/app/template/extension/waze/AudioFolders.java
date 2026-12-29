@@ -22,7 +22,7 @@ import java.util.Map;
  * items, and a tap on one shows it as the only folder of the app, below a "Back" item.
  *
  * Only for the apps that the user picked. Everything runs on the main thread. The names below are
- * for Waze 5.29.5.0, where the class of the items is not minified.
+ * for Waze 5.29.5.0 and 5.30.5.0, where the class of the items is not minified.
  */
 @SuppressWarnings("unused")
 public final class AudioFolders {

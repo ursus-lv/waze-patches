@@ -29,7 +29,7 @@ import java.util.Map;
  * reads them from there. This class writes the changed values to that copy. The originals are
  * always read from the APK, so they are never lost.
  *
- * The names below are for Waze 5.29.5.0.
+ * The names below are the same in Waze 5.29.5.0 and 5.30.5.0.
  */
 @SuppressWarnings("unused")
 public final class MapStyles {

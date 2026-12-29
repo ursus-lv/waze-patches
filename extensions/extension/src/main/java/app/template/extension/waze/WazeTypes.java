@@ -14,7 +14,7 @@ import java.util.List;
  * Waze's own classes that theme packs are made of, and the calls to its Kotlin suspend functions.
  *
  * Reflection is used because these names are minified and differ between Waze versions.
- * The names below are for Waze 5.29.5.0.
+ * The names that differ between the supported versions are chosen with {@link WazeNames}.
  */
 final class WazeTypes {
     /** Kotlin's Continuation. Its methods are not minified. */
@@ -22,13 +22,14 @@ final class WazeTypes {
     /** Kotlin's COROUTINE_SUSPENDED is the field a. */
     private static final String SUSPENDED = "g.d.a.a";
     /** Kotlin's Result. d(Object) boxes, b() unboxes. */
-    private static final String RESULT = "g.m";
+    private static final String RESULT = WazeNames.pick("g.m", "g.l");
     /** Kotlin's Result.Failure. */
-    private static final String FAILURE = "g.l";
+    private static final String FAILURE = WazeNames.pick("g.l", "g.k");
     /** Kotlin's Unit is the field a. */
     private static final String UNIT = "g.ab";
-    /** e(Class) returns an instance from Waze's dependency injection. */
-    private static final String INJECTION = "d.c.a.d";
+    /** Has a method that returns an instance of a class from Waze's dependency injection. */
+    private static final String INJECTION = WazeNames.pick("d.c.a.d", "g.a.c");
+    private static final String INJECTION_GET = WazeNames.pick("e", "bh");
 
     private static final String DATA = "com.waze.copilot.data.";
     private static final String CAR = DATA + "c";
@@ -196,7 +197,7 @@ final class WazeTypes {
     }
 
     static Object injected(String type) throws Exception {
-        return Class.forName(INJECTION).getMethod("e", Class.class).invoke(null, Class.forName(type));
+        return Class.forName(INJECTION).getMethod(INJECTION_GET, Class.class).invoke(null, Class.forName(type));
     }
 
     // endregion

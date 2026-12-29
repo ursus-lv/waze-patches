@@ -2,9 +2,6 @@ package app.template.patches.waze
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.ApkFileType
-import app.morphe.patcher.patch.AppTarget
-import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
@@ -24,15 +21,6 @@ private val MICROG_PACKAGES = listOf("app.morphe.android.gms", "app.revanced.and
 
 private const val EVENT_CLASS = "Lcom/waze/uid/c/ah;"
 private const val SEND_EVENT = "Lcom/waze/uid/b/m;->w($EVENT_CLASS)V"
-
-private val COMPATIBILITY_WAZE = Compatibility(
-    name = "Waze",
-    packageName = WAZE_PACKAGE,
-    apkFileType = ApkFileType.APKM,
-    appIconColor = 0x34CCFF,
-    // The class names used here are minified, so other versions need to be checked first.
-    targets = listOf(AppTarget(version = "5.29.5.0"))
-)
 
 /**
  * Starts the Google step of Waze's sign-in ("GoogleAuthState").

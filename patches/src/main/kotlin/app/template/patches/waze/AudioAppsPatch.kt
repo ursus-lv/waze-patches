@@ -3,9 +3,6 @@ package app.template.patches.waze
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.ApkFileType
-import app.morphe.patcher.patch.AppTarget
-import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
@@ -39,15 +36,6 @@ private const val CONNECTION_CALLBACK = "Lcom/waze/sdk/a/b;"
 
 private const val AUDIO_ENABLED_CONFIG = "Lcom/waze/config/ConfigValues;->" +
     "CONFIG_VALUE_AUDIO_EXTENSION_SDK_FEATURE_ENABLED:Lcom/waze/config/b;"
-
-private val COMPATIBILITY_WAZE = Compatibility(
-    name = "Waze",
-    packageName = "com.waze",
-    apkFileType = ApkFileType.APKM,
-    appIconColor = 0x34CCFF,
-    // The class names used here are minified, so other versions need to be checked first.
-    targets = listOf(AppTarget(version = "5.29.5.0"))
-)
 
 /**
  * Makes the map of audio apps from the list of Waze's server, and saves their rights.

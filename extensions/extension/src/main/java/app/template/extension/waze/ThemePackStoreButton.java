@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  * holds the user's login, which is not touched.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names below are for Waze 5.29.5.0.
+ * The names below are the same in Waze 5.29.5.0 and 5.30.5.0.
  */
 @SuppressWarnings("unused")
 public final class ThemePackStoreButton {

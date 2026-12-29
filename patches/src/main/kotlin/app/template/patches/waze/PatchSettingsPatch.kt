@@ -3,26 +3,15 @@ package app.template.patches.waze
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.ApkFileType
-import app.morphe.patcher.patch.AppTarget
-import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val EXTENSION_CLASS = "Lapp/template/extension/waze/PatchSettings;"
-
-private val COMPATIBILITY_WAZE = Compatibility(
-    name = "Waze",
-    packageName = "com.waze",
-    apkFileType = ApkFileType.APKM,
-    appIconColor = 0x34CCFF,
-    // The class names used here are minified, so other versions need to be checked first.
-    targets = listOf(AppTarget(version = "5.29.5.0"))
-)
 
 /**
  * Creates the main page of Waze's settings, with everything on it.
@@ -37,7 +26,6 @@ internal object MainSettingsPageFingerprint : Fingerprint(
  * Draws the rows of Waze's main menu, such as Inbox and Settings.
  */
 internal object MainMenuRowsFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/ui/n/ac;",
     returnType = "V",
     strings = listOf("com.waze.ui.main_menu.MainMenuActions (MainMenu.kt:237)"),
 )
@@ -48,10 +36,22 @@ private const val SETTINGS_ICON =
 
 private const val MENU_ICON = "Lcom/waze/ab/a/a/a;"
 
-/** The composable of a menu row: text, modifier, two booleans, color, icon, description, tap action. */
-private const val MENU_ROW = "Lcom/waze/ab/a/a/g;->a(Ljava/lang/String;" +
-    "Landroidx/compose/ui/Modifier;ZZJ${MENU_ICON}Lcom/waze/ab/a/a/j;Lg/h/a/a;" +
-    "Landroidx/compose/runtime/Composer;II)V"
+/** Function0, the type of a Kotlin lambda without parameters. */
+private const val FUNCTION0 = "Lg/h/a/a;"
+
+/**
+ * Whether this is the composable of a menu row: text, modifier, two booleans, color, icon,
+ * description, tap action. Its class and name differ between the versions of Waze, and so does the
+ * type of the description, which the patch does not change.
+ */
+private fun MethodReference.isMenuRow(): Boolean {
+    val types = parameterTypes.map { it.toString() }
+    return returnType == "V" && types.size == 11 &&
+        types.take(6) == listOf(
+            "Ljava/lang/String;", "Landroidx/compose/ui/Modifier;", "Z", "Z", "J", MENU_ICON
+        ) &&
+        types.drop(7) == listOf(FUNCTION0, "Landroidx/compose/runtime/Composer;", "I", "I")
+}
 
 @Suppress("unused")
 val patchSettingsPatch = patch(
@@ -69,14 +69,15 @@ val patchSettingsPatch = patch(
         // and Waze sets all of them again for the next row.
         MainMenuRowsFingerprint.method.apply {
             val references = implementation!!.instructions.map {
-                (it as? ReferenceInstruction)?.reference?.toString()
+                (it as? ReferenceInstruction)?.reference
             }
-            val iconIndex = references.indexOf(SETTINGS_ICON)
-            val rowIndex = iconIndex +
-                references.drop(iconIndex.coerceAtLeast(0)).indexOf(MENU_ROW)
+            val iconIndex = references.indexOfFirst { it?.toString() == SETTINGS_ICON }
+            val rowIndex = iconIndex + references.drop(iconIndex.coerceAtLeast(0))
+                .indexOfFirst { (it as? MethodReference)?.isMenuRow() == true }
             if (iconIndex < 0 || rowIndex < iconIndex) {
                 throw PatchException("Could not find the settings row of Waze's main menu")
             }
+            val menuRow = (references[rowIndex] as MethodReference).smali
             val row = implementation!!.instructions.elementAt(rowIndex) as RegisterRangeInstruction
             val title = row.startRegister
             // The color takes two registers.
@@ -94,8 +95,8 @@ val patchSettingsPatch = patch(
                     check-cast v$icon, $MENU_ICON
                     invoke-static { }, $EXTENSION_CLASS->menuAction()Ljava/lang/Object;
                     move-result-object v$action
-                    check-cast v$action, Lg/h/a/a;
-                    invoke-static/range { v$title .. v$last }, $MENU_ROW
+                    check-cast v$action, $FUNCTION0
+                    invoke-static/range { v$title .. v$last }, $menuRow
                 """
             )
         }
