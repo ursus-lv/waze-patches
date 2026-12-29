@@ -1,36 +1,45 @@
 package app.template.extension.waze;
 
-import android.annotation.SuppressLint;
-import android.app.Application;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Chooses between the names of the supported versions of Waze.
+ * The names of Waze's own classes, methods and fields in the version that was patched.
  *
- * Waze's names are minified again for each version, and some of them change. All other names in this
- * extension are the same in Waze 5.29.5.0, 5.30.0.0 and 5.30.5.0. A version that was not checked gets the names
- * of the newest one.
+ * They are minified again for each version of Waze. The patches find them in the app by what does not
+ * change, and write them into this class. Classes have the name that they have in Waze's source, or a
+ * name of our own if that is not known. Each patch only adds the names that it needs.
  */
 final class WazeNames {
-    private static final boolean IS_5_29 = version().startsWith("5.29.");
+    private static final Map<String, String> NAMES = new HashMap<>();
+
+    static {
+        fill();
+    }
 
     private WazeNames() {
     }
 
-    /** The first name is for Waze 5.29.5.0, the second one for 5.30.0.0 and 5.30.5.0. */
-    static String pick(String for529, String for530) {
-        return IS_5_29 ? for529 : for530;
+    /** The patches add a call for each name here. They need the two registers that this call uses. */
+    private static void fill() {
+        put("key", "name");
     }
 
-    @SuppressLint({"PrivateApi", "DiscouragedPrivateApi"})
-    private static String version() {
-        try {
-            // Not from PatchSettings, whose own names come from here and would be chosen too early.
-            Application application = (Application) Class.forName("android.app.ActivityThread")
-                    .getMethod("currentApplication").invoke(null);
-            return String.valueOf(application.getPackageManager()
-                    .getPackageInfo(application.getPackageName(), 0).versionName);
-        } catch (Exception e) {
-            throw new IllegalStateException("Could not read the version of Waze", e);
-        }
+    private static void put(String key, String name) {
+        NAMES.put(key, name);
+    }
+
+    static String get(String key) {
+        String name = NAMES.get(key);
+        if (name == null) throw new IllegalStateException("The patch did not find " + key);
+        return name;
+    }
+
+    static boolean has(String key) {
+        return NAMES.containsKey(key);
+    }
+
+    static Class<?> type(String key) throws ClassNotFoundException {
+        return Class.forName(get(key));
     }
 }

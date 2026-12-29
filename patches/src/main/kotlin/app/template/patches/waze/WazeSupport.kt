@@ -6,9 +6,8 @@ import app.morphe.patcher.patch.Compatibility
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 /**
- * The versions of Waze that all patches were checked with. Many class names in the patches are
- * minified, so another version needs to be checked first. The names that differ between these
- * versions are in the extension class WazeNames.
+ * The versions of Waze that all patches were checked with. The patches find Waze's classes by what
+ * does not change with each version, so others can work too, but need to be checked first.
  */
 internal val COMPATIBILITY_WAZE = Compatibility(
     name = "Waze",

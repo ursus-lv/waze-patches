@@ -7,12 +7,9 @@ import app.morphe.patcher.patch.patch
 /**
  * Decides if Waze's own dropdown is visible.
  */
-private object PillVisibilityFingerprint : Fingerprint(
-    definingClass = "Lcom/waze/main_screen/t/al;",
+internal object PillVisibilityFingerprint : Fingerprint(
     returnType = "Z",
-    strings = listOf(
-        "com.waze.main_screen.pre_drive.rememberVehicleTypePillVisibility (PreDriveScreen.kt:1299)"
-    ),
+    strings = composable("com.waze.main_screen.pre_drive.rememberVehicleTypePillVisibility"),
 )
 
 @Suppress("unused")

@@ -1,10 +1,14 @@
 package app.template.patches.waze
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.StringComparisonType
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction20t
@@ -14,66 +18,98 @@ import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstructio
 
 private const val EXTENSION_CLASS = "Lapp/template/extension/waze/MapControls;"
 
-private const val PRE_DRIVE_CLASS = "Lcom/waze/main_screen/t/al;"
-private const val MID_DRIVE_CLASS = "Lcom/waze/main_screen/p/ba;"
+/**
+ * The text that Compose has for a function in Waze's source. It ends with a file and a line, which
+ * differ between versions.
+ */
+internal fun composable(name: String) = listOf(string("$name (", StringComparisonType.STARTS_WITH))
 
 /**
- * Draws the compass. Its class and name differ between the versions of Waze. The patch passes all of
- * its parameters on, so these must stay the same.
+ * Draws the compass. The patch passes all of its parameters on, so these must stay the same.
  */
-private object CompassFingerprint : Fingerprint(
+internal object CompassFingerprint : Fingerprint(
     returnType = "V",
-    parameters = listOf(
-        "Lcom/waze/main_screen/c/a/f;",
-        "Landroidx/compose/ui/Modifier;",
-        "Z",
-        "I",
-        "Landroidx/compose/runtime/Composer;",
-        "I",
-    ),
-    strings = listOf("com.waze.main_screen.compass.presentation.Compass (Compass.kt:48)"),
+    parameters = listOf("L", MODIFIER, "Z", "I", COMPOSER, "I"),
+    strings = composable("com.waze.main_screen.compass.presentation.Compass"),
+)
+
+/** A function that draws the compass. */
+internal open class CompassParentFingerprint(name: String) : Fingerprint(
+    filters = listOf(methodCall(reference = { CompassFingerprint.originalMethod })),
+    strings = composable(name),
 )
 
 /**
  * Draws the column of buttons that holds the compass in portrait, when no route is active.
  */
-private object PreDrivePortraitFingerprint : Fingerprint(
-    definingClass = PRE_DRIVE_CLASS,
-    returnType = "V",
-    strings = listOf("com.waze.main_screen.pre_drive.PortraitPreDrive (PreDriveScreen.kt:621)"),
-)
+internal object PreDrivePortraitFingerprint :
+    CompassParentFingerprint("com.waze.main_screen.pre_drive.PortraitPreDrive")
 
 /**
  * Draws what is over the map when no route is active, including the compass in landscape.
  */
-private object PreDriveOverMapFingerprint : Fingerprint(
-    definingClass = PRE_DRIVE_CLASS,
-    returnType = "V",
-    strings = listOf(
-        "com.waze.main_screen.pre_drive.PreDriveOverMapComponents (PreDriveScreen.kt:1028)"
-    ),
-)
+internal object PreDriveOverMapFingerprint :
+    CompassParentFingerprint("com.waze.main_screen.pre_drive.PreDriveOverMapComponents")
 
 /**
  * Draws what is over the map during a drive, including the compass in landscape.
  */
-private object MidDriveOverMapFingerprint : Fingerprint(
-    definingClass = MID_DRIVE_CLASS,
-    returnType = "V",
-    strings = listOf(
-        "com.waze.main_screen.mid_drive.MidDriveOverMapComponents (MidDriveScreen.kt:1002)"
-    ),
-)
+internal object MidDriveOverMapFingerprint :
+    CompassParentFingerprint("com.waze.main_screen.mid_drive.MidDriveOverMapComponents")
 
 /**
  * Draws the screen with the compass in portrait, during a drive.
  */
-private object MidDrivePortraitFingerprint : Fingerprint(
-    definingClass = MID_DRIVE_CLASS,
-    strings = listOf(
-        "com.waze.main_screen.mid_drive.PortraitMidDrive.<anonymous> (MidDriveScreen.kt:255)"
-    ),
+internal object MidDrivePortraitFingerprint :
+    CompassParentFingerprint("com.waze.main_screen.mid_drive.PortraitMidDrive.<anonymous>")
+
+/** Returns the colors of Waze's current theme. */
+private object ThemeColorsFingerprint : Fingerprint(
+    isStatic = true,
+    returnType = "L",
+    parameters = listOf(COMPOSER),
+    strings = composable("com.waze.ui.mobile.infra.theme.WazeTheme.<get-colors>"),
 )
+
+/** Opens a page of the quick settings. */
+private object OpenQuickSettingsFingerprint : Fingerprint(
+    isStatic = true,
+    returnType = "V",
+    parameters = listOf(STRING, STRING),
+    strings = listOf("pageName"),
+)
+
+/** Waze's texts, in the language that is chosen in Waze. */
+private fun texts() = SettingsBuilderFingerprint.originalMethod.typeOfParameter("stringProvider")
+
+/** Returns the texts from Waze's dependency injection. */
+private object TextsInstanceFingerprint : Fingerprint(
+    isStatic = true,
+    returnType = { texts() },
+    parameters = listOf(),
+)
+
+/** The names that the extension needs for the controls. */
+internal fun mapControlNames(): Map<String, String> {
+    val configManager = classDefBy("Lcom/waze/ConfigManager;")
+    val colors = dataClass("WazeColors", "isDarkMode")
+    val texts = classDefBy(texts())
+    val textsInstance = TextsInstanceFingerprint.originalMethod
+    return mapOf(
+        "CoroutineContext" to CollectAsStateFingerprint.originalMethod.typeList[1].className,
+        "ConfigManager.instance" to ConfigManagerInstanceFingerprint.originalMethod.name,
+        "ConfigManager.getText" to configManager.method(STRING, textConfig()).name,
+        "ConfigManager.setText" to configManager.method("V", textConfig(), STRING).name,
+        "Theme" to ThemeColorsFingerprint.originalClassDef.type.className,
+        "Theme.colors" to ThemeColorsFingerprint.originalMethod.name,
+        "Texts" to texts.type.className,
+        "Texts.get" to texts.method(STRING, "I", "[$OBJECT").name,
+        "TextsInstance" to textsInstance.definingClass.className,
+        "TextsInstance.get" to textsInstance.name,
+        "QuickSettings" to OpenQuickSettingsFingerprint.originalClassDef.type.className,
+        "QuickSettings.open" to OpenQuickSettingsFingerprint.originalMethod.name,
+    ) + colors.names("backgroundHighContrast", "contentDefault")
+}
 
 /**
  * Whether the controls include the vehicle dropdown. Changed by the patch for it.
@@ -104,9 +140,13 @@ internal const val RETURN_TRUE = """
  * the patches that add a control depend on it.
  */
 internal val mapControlsPatch = patch {
+    dependsOn(commonNamesPatch)
+
     extendWith("extensions/extension.mpe")
 
     execute {
+        addNames(mapControlNames())
+
         val drawCompass = CompassFingerprint.method.smali
 
         // Waze skips the compass if it is turned off. The controls must stay, so instead Waze always

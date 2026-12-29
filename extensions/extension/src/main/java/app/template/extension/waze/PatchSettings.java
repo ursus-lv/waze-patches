@@ -32,7 +32,7 @@ import java.util.Map;
  * Waze shows and opens it.
  *
  * Reflection is used because most of these names are minified and differ between Waze versions.
- * The names that differ between the supported versions are chosen with {@link WazeNames}.
+ * The patches write the ones of the patched version into {@link WazeNames}.
  */
 @SuppressWarnings("unused")
 public final class PatchSettings {
@@ -58,52 +58,9 @@ public final class PatchSettings {
     /** Where Waze finds the page. */
     private static final String PAGE_PATH = "settings_main." + PAGE_ID;
 
-    /** Any setting. s() returns its id and A(VISIBILITY) sets if its row is shown. */
-    private static final String SETTING = "com.waze.settings.tree.f";
-    /** a() returns if the row of a setting is shown. */
-    private static final String VISIBILITY = "com.waze.settings.tree.c.c";
-    /** A setting with children. i() returns them and B(List) sets them. */
-    private static final String SETTING_GROUP = "com.waze.settings.tree.g";
-    private static final String PAGE = "com.waze.settings.tree.d.o";
-    private static final String SWITCH = "com.waze.settings.tree.d.t";
-    private static final String DESCRIPTION = "com.waze.settings.tree.d.m";
-    /** A row that opens an activity. */
-    private static final String ACTIVITY_ROW = "com.waze.settings.tree.d.j";
-    /** Q() returns the value of a switch, S(View, boolean) allows a change and R(View, boolean) makes it. */
-    private static final String SWITCH_HANDLER = "com.waze.settings.tree.c.b";
-    private static final String SETTING_TYPE =
-            WazeNames.pick("com.waze.settings.bi", "com.waze.settings.bj");
-    private static final String ICON = "com.waze.settings.tree.d";
-    /** Has methods that make an icon from a resource (Integer) and from a Drawable. */
-    private static final String ICONS =
-            WazeNames.pick("com.waze.settings.tree.a.d", "com.waze.reports_v2.presentation.a.g");
-    private static final String ICONS_FROM_RESOURCE = WazeNames.pick("i", "n");
-    private static final String ICONS_FROM_DRAWABLE = WazeNames.pick("h", "m");
-    private static final String TEXT = "com.waze.ui.aa.n";
-    /** Has a method that makes a text from a String. */
-    private static final String TEXTS = WazeNames.pick("com.waze.ui.ab.b", "com.waze.ui.t.h");
-    private static final String TEXTS_FROM_STRING = WazeNames.pick("d", "f");
-
-    /** Has a method (page, origin, boolean) that opens a page of Waze's settings. */
-    private static final String OPEN_SETTINGS =
-            WazeNames.pick("com.waze.search.e.ae", "com.waze.reports_v2.a.a.a.d");
-    private static final String OPEN_SETTINGS_PAGE = WazeNames.pick("l", "i");
-    /** The icon of a row in the main menu. */
-    private static final String MENU_ICON = "com.waze.ab.a.a.a";
-    private static final String MENU_ICON_PROPERTIES =
-            WazeNames.pick("com.waze.ab.a.s", "com.waze.ab.a.t");
     private static final String DP = "androidx.compose.ui.unit.Dp";
-    private static final String IMAGE = "com.waze.ui.aa.i";
-    /** An image from a resource. */
-    private static final String RESOURCE_IMAGE = "com.waze.ui.aa.b";
-    /** Function0, the type of a Kotlin lambda without parameters. */
-    private static final String FUNCTION0 = "g.h.a.a";
 
     private static final String CONFIG_VALUES = "com.waze.config.ConfigValues";
-    /** A value of Waze's configuration. */
-    private static final String CONFIG_VALUE = WazeNames.pick("com.waze.config.f", "com.waze.config.e");
-    /** Returns the value. */
-    static final String CONFIG_VALUE_GET = WazeNames.pick("b", "c");
     private static final String RAW_GPS_CONFIG = "CONFIG_VALUE_GPS_SHOW_RAW_GPS";
     /** 0 is debug, 1 info, 2 warning, 3 error. */
     private static final String LOG_LEVEL_CONFIG = "CONFIG_VALUE_GENERAL_LOG_LEVEL";
@@ -114,18 +71,12 @@ public final class PatchSettings {
      * tools are on, but the activity itself does not check that. Its name is not minified.
      */
     private static final String DEVELOPER_SETTINGS_ACTIVITY = "com.waze.config.DebugConfigListActivity";
-    /** b(String, callback) runs a hidden search command. */
     private static final String SEARCH = "com.waze.search.SearchNativeManager";
-    private static final String CALLBACK = "g.h.a.l";
     /** Turns the raw GPS location on or off, and saves the choice in Waze's configuration. */
     private static final String RAW_GPS_COMMAND = "##@rawgps";
     /** Turns debug logging on or off. Waze does that half a second after the command. */
     private static final String DEBUG_LOGGING_COMMAND = "2##2";
     private static final long DEBUG_LOGGING_DELAY_MS = 1500;
-
-    /** b(Object) makes a StateFlow. */
-    private static final String STATE_FLOWS =
-            WazeNames.pick("kotlinx.coroutines.b.cg", "kotlinx.coroutines.b.ch");
 
     private static Object menuIcon;
     private static Object menuAction;
@@ -163,7 +114,8 @@ public final class PatchSettings {
     public static Object marketplaceFlow() {
         if (!isMarketplaceEnabled()) return null;
         try {
-            return Class.forName(STATE_FLOWS).getMethod("b", Object.class).invoke(null, true);
+            return WazeNames.type("StateFlows")
+                    .getMethod(WazeNames.get("StateFlows.create"), Object.class).invoke(null, true);
         } catch (Throwable t) {
             Log.e(TAG, "Could not turn the marketplace on", t);
             return null;
@@ -219,11 +171,11 @@ public final class PatchSettings {
             try {
                 int id = drawable("ic_fill_tools_24px");
                 if (id == 0) throw new IllegalStateException("No icon");
-                Object image = Class.forName(RESOURCE_IMAGE).getConstructor(int.class)
+                Object image = WazeNames.type("ResourceImage").getConstructor(int.class)
                         .newInstance(id);
                 // The last number tells which of the arguments are left out.
-                menuIcon = Class.forName(MENU_ICON)
-                        .getConstructor(Class.forName(IMAGE), Class.forName(MENU_ICON_PROPERTIES),
+                menuIcon = WazeNames.type("MenuIcon")
+                        .getConstructor(WazeNames.type("Image"), WazeNames.type("ImageProperties"),
                                 Class.forName(DP), int.class)
                         .newInstance(image, null, null, 6);
             } catch (Throwable t) {
@@ -238,7 +190,7 @@ public final class PatchSettings {
     public static synchronized Object menuAction() throws ClassNotFoundException {
         // The same object is returned each time, so that Compose does not see a change.
         if (menuAction == null) {
-            Class<?> function = Class.forName(FUNCTION0);
+            Class<?> function = WazeNames.type("Function0");
             menuAction = Proxy.newProxyInstance(function.getClassLoader(), new Class<?>[]{function},
                     (proxy, method, args) -> {
                         switch (method.getName()) {
@@ -261,7 +213,8 @@ public final class PatchSettings {
 
     private static void openPage() {
         try {
-            Class.forName(OPEN_SETTINGS).getMethod(OPEN_SETTINGS_PAGE, String.class, String.class, boolean.class)
+            WazeNames.type("SettingsOpener")
+                    .getMethod(WazeNames.get("SettingsOpener.open"), String.class, String.class, boolean.class)
                     .invoke(null, PAGE_PATH, "MAP", false);
         } catch (Throwable t) {
             Log.e(TAG, "Could not open the settings page", t);
@@ -276,18 +229,19 @@ public final class PatchSettings {
     public static void addPage(Object mainPage) {
         ThemePacksActivity.wazeIsRunning = true;
         try {
-            Class<?> group = Class.forName(SETTING_GROUP);
-            Method id = Class.forName(SETTING).getMethod("s");
-            List<Object> settings = new ArrayList<>((List<?>) group.getMethod("i").invoke(mainPage));
+            Class<?> group = WazeNames.type("SettingGroup");
+            List<Object> settings = new ArrayList<>((List<?>)
+                    group.getMethod(WazeNames.get("SettingGroup.children")).invoke(mainPage));
             for (Object setting : settings) {
-                if (PAGE_ID.equals(id.invoke(setting))) return;
+                if (PAGE_ID.equals(WazeTypes.property(setting, "Setting.id"))) return;
             }
 
             Object page = createPage();
-            Class<?> visibility = Class.forName(VISIBILITY);
-            Class.forName(SETTING).getMethod("A", visibility).invoke(page, hidden(visibility));
+            Class<?> visibility = WazeNames.type("Visibility");
+            WazeNames.type("Setting").getMethod(WazeNames.get("Setting.setVisibility"), visibility)
+                    .invoke(page, hidden(visibility));
             settings.add(page);
-            group.getMethod("B", List.class).invoke(mainPage, settings);
+            group.getMethod(WazeNames.get("SettingGroup.setChildren"), List.class).invoke(mainPage, settings);
         } catch (Throwable t) {
             Log.e(TAG, "Could not add the settings page", t);
         }
@@ -297,8 +251,6 @@ public final class PatchSettings {
         return Proxy.newProxyInstance(visibility.getClassLoader(), new Class<?>[]{visibility},
                 (proxy, method, args) -> {
                     switch (method.getName()) {
-                        case "a":
-                            return false;
                         case "equals":
                             return proxy == args[0];
                         case "hashCode":
@@ -306,7 +258,8 @@ public final class PatchSettings {
                         case "toString":
                             return "Hidden";
                         default:
-                            return null;
+                            // Its only method returns if the row is shown.
+                            return false;
                     }
                 });
     }
@@ -380,13 +333,12 @@ public final class PatchSettings {
             settings.remove(pages);
         }
 
-        // The type of a page is the first constant. Waze passes no name for its statistics on its
+        // Waze passes no name for its statistics on its
         // own test page either, and then does not report that the page is used.
-        Class<?> type = Class.forName(SETTING_TYPE);
-        Object pageType = ((Object[]) type.getMethod("values").invoke(null))[0];
-        return Class.forName(PAGE)
-                .getConstructor(String.class, String.class, Class.forName(TEXT), Class.forName(ICON),
-                        type, List.class)
+        Object pageType = WazeTypes.enumValue("SettingType", "PAGE");
+        return WazeNames.type("Page")
+                .getConstructor(String.class, String.class, WazeNames.type("Text"), WazeNames.type("Icon"),
+                        WazeNames.type("SettingType"), List.class)
                 .newInstance(PAGE_ID, null, text(PAGE_TITLE), icon("setting_icon_general"),
                         pageType, settings);
     }
@@ -398,23 +350,23 @@ public final class PatchSettings {
 
     private static Object switchRow(String id, String title, InvocationHandler action)
             throws Exception {
-        Class<?> handler = Class.forName(SWITCH_HANDLER);
-        return Class.forName(SWITCH)
+        Class<?> handler = WazeNames.type("SwitchHandler");
+        return WazeNames.type("Switch")
                 .getConstructor(String.class, String.class, String.class, handler)
                 .newInstance(id, title, null, Proxy.newProxyInstance(
                         handler.getClassLoader(), new Class<?>[]{handler}, action));
     }
 
     private static Object description(String id, String value) throws Exception {
-        return Class.forName(DESCRIPTION)
-                .getConstructor(String.class, Class.forName(TEXT), boolean.class)
+        return WazeNames.type("Description")
+                .getConstructor(String.class, WazeNames.type("Text"), boolean.class)
                 .newInstance(id + "_description", text(value), false);
     }
 
     private static Object activityRow(String id, String title, Object icon, Class<?> activity)
             throws Exception {
-        return Class.forName(ACTIVITY_ROW)
-                .getConstructor(String.class, String.class, Class.forName(TEXT), Class.forName(ICON),
+        return WazeNames.type("ActivityRow")
+                .getConstructor(String.class, String.class, WazeNames.type("Text"), WazeNames.type("Icon"),
                         Class.class)
                 .newInstance(id, id.toUpperCase(Locale.ROOT), text(title), icon, activity);
     }
@@ -432,18 +384,20 @@ public final class PatchSettings {
     }
 
     private static Object text(String value) throws Exception {
-        return Class.forName(TEXTS).getMethod(TEXTS_FROM_STRING, String.class).invoke(null, value);
+        return WazeNames.type("TextFactory")
+                .getMethod(WazeNames.get("TextFactory.fromString"), String.class).invoke(null, value);
     }
 
     private static Object icon(String name) throws Exception {
-        return Class.forName(ICONS).getMethod(ICONS_FROM_RESOURCE, Integer.class).invoke(null, drawable(name));
+        return WazeNames.type("Icons")
+                .getMethod(WazeNames.get("Icons.fromResource"), Integer.class).invoke(null, drawable(name));
     }
 
     /** For the icons that Waze gives the color of the text, which are black themselves. */
     private static Object textColoredIcon(String name) throws Exception {
         int id = drawable(name);
         Drawable icon = id == 0 ? null : application().getDrawable(id);
-        return Class.forName(ICONS).getMethod(ICONS_FROM_DRAWABLE, Drawable.class)
+        return WazeNames.type("Icons").getMethod(WazeNames.get("Icons.fromDrawable"), Drawable.class)
                 .invoke(null, icon == null ? null : new TextColoredIcon(icon.mutate()));
     }
 
@@ -480,6 +434,20 @@ public final class PatchSettings {
         return application().getResources().getIdentifier(name, "drawable", RESOURCE_PACKAGE);
     }
 
+    private static final String GET = "get";
+    private static final String ALLOW = "allow";
+    private static final String SET = "set";
+
+    /**
+     * What Waze asks the handler of a switch. The names are minified, but the methods differ: one
+     * returns the value, one (View, boolean) returns if a change is allowed, and one makes the change.
+     */
+    private static String switchAction(Method method) {
+        if (method.getDeclaringClass() == Object.class) return method.getName();
+        if (method.getParameterCount() == 0) return GET;
+        return method.getReturnType() == boolean.class ? ALLOW : SET;
+    }
+
     private static final class RestartSwitchHandler implements InvocationHandler {
         private final String key;
 
@@ -489,12 +457,12 @@ public final class PatchSettings {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
-            switch (method.getName()) {
-                case "Q":
+            switch (switchAction(method)) {
+                case GET:
                     return isSelected(key);
-                case "S":
+                case ALLOW:
                     return true;
-                case "R":
+                case SET:
                     select(key, (View) args[0], (Boolean) args[1]);
                     return null;
                 case "equals":
@@ -533,12 +501,12 @@ public final class PatchSettings {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Exception {
-            switch (method.getName()) {
-                case "Q":
+            switch (switchAction(method)) {
+                case GET:
                     return requested != null ? requested : current.get();
-                case "S":
+                case ALLOW:
                     return true;
-                case "R":
+                case SET:
                     set((Boolean) args[1]);
                     return null;
                 case "equals":
@@ -599,14 +567,14 @@ public final class PatchSettings {
     }
 
     private static Object configValue(String name) throws Exception {
-        return Class.forName(CONFIG_VALUE).getMethod(CONFIG_VALUE_GET).invoke(config(name));
+        return WazeNames.type("ConfigValue").getMethod(WazeNames.get("ConfigValue.get")).invoke(config(name));
     }
 
     /** Waze calls back on the main thread. */
     private static void runSearchCommand(String command, Runnable whenDone) throws Exception {
-        Class<?> callback = Class.forName(CALLBACK);
+        Class<?> callback = WazeNames.type("Function1");
         Class<?> search = Class.forName(SEARCH);
-        search.getMethod("b", String.class, callback).invoke(WazeTypes.injected(SEARCH), command,
+        search.getMethod(WazeNames.get("Search.run"), String.class, callback).invoke(WazeTypes.injected(SEARCH), command,
                 Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
                         (proxy, method, args) -> {
                             switch (method.getName()) {

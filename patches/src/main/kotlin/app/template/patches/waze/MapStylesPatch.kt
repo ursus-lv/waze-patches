@@ -13,8 +13,15 @@ private val ACTIVITIES = listOf(
     "app.template.extension.waze.MapStyleEditorActivity",
 )
 
-/** Copies Waze's files from the APK to its own folder, if this version has not done so yet. */
-private const val RESOURCES_CLASS = "Lcom/waze/resources/g;"
+/**
+ * Copies Waze's files from the APK to its own folder, if this version has not done so yet.
+ */
+internal object PrepareResourcesFingerprint : Fingerprint(
+    isStatic = true,
+    returnType = "V",
+    parameters = listOf(),
+    strings = listOf("Resources extraction unnecessary"),
+)
 
 /**
  * The step of Waze's start that copies the files. Waze waits for it before it starts the map.
@@ -24,7 +31,7 @@ internal object CopyResourcesFingerprint : Fingerprint(
     returnType = "Ljava/lang/Object;",
     parameters = listOf("Ljava/lang/Object;"),
     filters = listOf(
-        methodCall(definingClass = RESOURCES_CLASS, name = "a", parameters = listOf(), returnType = "V"),
+        methodCall(reference = { PrepareResourcesFingerprint.originalMethod }),
     ),
 )
 
