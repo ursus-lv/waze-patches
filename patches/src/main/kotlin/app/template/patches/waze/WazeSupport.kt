@@ -16,7 +16,7 @@ internal val COMPATIBILITY_WAZE = Compatibility(
     apkFileType = ApkFileType.APKM,
     appIconColor = 0x34CCFF,
     targets = listOf(
-        AppTarget(version = "5.30.5.0", isExperimental = true, description = "Beta version of Waze"),
+        AppTarget(version = "5.30.5.0", description = "Beta version of Waze"),
         AppTarget(version = "5.30.0.0", isExperimental = true),
         AppTarget(version = "5.29.5.0"),
     )
